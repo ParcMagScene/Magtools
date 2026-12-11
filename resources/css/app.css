@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Éléments Alpine masqués tant qu'Alpine n'a pas démarré. */
+[x-cloak] {
+    display: none !important;
+}
+
+@layer components {
+    /* Bouton segmenté réutilisable : l'état actif est piloté par le data-attribute
+       data-selected (JS), pas par des classes CSS ajoutées/retirées dynamiquement. */
+    .option-button {
+        @apply inline-flex items-center justify-center gap-1.5 px-4 py-3.5 rounded-xl text-sm font-semibold border transition focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900;
+    }
+
+    .option-button[data-selected='false'] {
+        @apply bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-600 hover:border-orange-400 hover:text-orange-600 dark:hover:text-orange-400;
+    }
+
+    .option-button[data-selected='true'] {
+        @apply bg-orange-500 text-white border-orange-500 shadow-sm hover:bg-orange-600;
+    }
+
+    /* Base de calcul impossible pour le mur/ratio courant : verrouillée automatiquement. */
+    .option-button:disabled {
+        @apply opacity-40 cursor-not-allowed hover:border-slate-200 dark:hover:border-slate-600 hover:text-slate-700 dark:hover:text-slate-200;
+    }
+
+    /* Pastille de couleur (mire LED) : la couleur elle-même vient d'un style inline
+       (valeur brute, pas un token Tailwind), seul l'état sélectionné est en classe. */
+    .color-swatch {
+        @apply h-9 w-9 rounded-full ring-2 ring-offset-2 ring-offset-white dark:ring-offset-slate-800 ring-transparent transition;
+    }
+
+    .color-swatch[data-selected='true'] {
+        @apply ring-orange-500;
+    }
+}
