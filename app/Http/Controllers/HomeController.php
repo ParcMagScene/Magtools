@@ -7,7 +7,7 @@ use Illuminate\View\View;
 class HomeController extends Controller
 {
     /**
-     * Page d'accueil : présentation et outils rangés par métier.
+     * Page d'accueil : présentation et outils rangés par famille.
      */
     public function __invoke(): View
     {
@@ -17,7 +17,7 @@ class HomeController extends Controller
     }
 
     /**
-     * Outils affichés sur l'accueil, par métier.
+     * Outils affichés sur l'accueil, par famille.
      *
      * @return list<array{label: string, icon: string, tools: list<array{name: string, description: string, url: string}>}>
      */
@@ -48,6 +48,13 @@ class HomeController extends Controller
                     ['name' => 'Calcul ratio et mire', 'description' => 'Murs LED, zone vidéo et mire au bon format', 'url' => route('outils.video.ratio-calculator')],
                     ['name' => 'Calcul de projection', 'description' => 'Distance, taille d\'image et lumens', 'url' => route('outils.video.projection')],
                     ['name' => 'Débit des signaux', 'description' => 'SDI, HDMI et longueurs de câble', 'url' => route('outils.video.signal-bandwidth')],
+                ],
+            ],
+            [
+                'label' => 'Listes de préparation',
+                'icon' => 'prep',
+                'tools' => [
+                    ['name' => 'Mes listes', 'description' => 'Listes de matériel partagées par l\'équipe', 'url' => route('prep-lists.index')],
                 ],
             ],
         ];

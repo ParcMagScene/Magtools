@@ -70,6 +70,15 @@ export function quantitiesByItem(lines) {
     return quantities;
 }
 
+/** Quantité totale d'une ligne de câbles : somme de ses cases. */
+export function rowTotal(row, quantities) {
+    let total = 0;
+    row.cells.forEach((item) => {
+        total += quantities.get(item.id) ?? 0;
+    });
+    return total;
+}
+
 export function tableTotal(table, quantities) {
     let total = 0;
     table.itemIds.forEach((id) => {

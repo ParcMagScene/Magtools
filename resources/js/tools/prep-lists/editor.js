@@ -2,7 +2,7 @@
 // (une ligne par type, une colonne par longueur) ; chaque case est enregistrée aussitôt, et la
 // page récupère toutes les 5 secondes ce que les autres postes ont changé.
 import { setFamilyOrder } from './catalogue.js';
-import { buildCableTables, formatLength, quantitiesByItem, tableTotal } from './cables.js';
+import { buildCableTables, formatLength, quantitiesByItem, rowTotal, tableTotal } from './cables.js';
 import { buildPreparationTsv, downloadFile, exportFilename } from './export.js';
 import * as storage from './storage.js';
 
@@ -161,12 +161,11 @@ function initPrepListEditor() {
         // Le champ en cours de saisie est reconstruit : on le remet au même endroit.
         const activeItem = document.activeElement?.dataset?.cableItem;
 
-        const rowTotal = (row) => [...row.cells.values()].reduce((sum, item) => sum + (quantities.get(item.id) ?? 0), 0);
         // Ligne des longueurs et colonne des noms fixes : elles restent visibles en faisant défiler.
         const header = `<tr><th class="sticky left-0 top-0 z-30 bg-slate-50 dark:bg-slate-900 px-2 sm:px-3 py-2 text-left shadow-[0_1px_0_0_rgb(226_232_240)] dark:shadow-[0_1px_0_0_rgb(51_65_85)]">Câble</th>${table.lengths.map((length) => `<th class="sticky top-0 z-20 bg-slate-50 dark:bg-slate-900 px-1 py-2 text-center whitespace-nowrap shadow-[0_1px_0_0_rgb(226_232_240)] dark:shadow-[0_1px_0_0_rgb(51_65_85)]">${formatLength(length)}<span class="block text-[10px] font-normal text-slate-400">m</span></th>`).join('')}<th class="sticky top-0 z-20 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-right shadow-[0_1px_0_0_rgb(226_232_240)] dark:shadow-[0_1px_0_0_rgb(51_65_85)]">Total</th></tr>`;
 
         const body = table.sections.map((section) => {
-            const rows = section.rows.filter((row) => !state.hideEmptyCables || rowTotal(row) > 0);
+            const rows = section.rows.filter((row) => !state.hideEmptyCables || rowTotal(row, quantities) > 0);
             if (!rows.length) {
                 return '';
             }
@@ -177,7 +176,7 @@ function initPrepListEditor() {
                         const item = row.cells.get(length);
                         return `<td class="px-1 py-1 text-center">${item ? cellInput(item, quantities.get(item.id) ?? 0) : '<span class="text-slate-300 dark:text-slate-600">–</span>'}</td>`;
                     }).join('')}
-                    <td class="px-3 py-1 text-right font-bold tabular-nums text-slate-900 dark:text-white" data-cable-row-total>${rowTotal(row)}</td>
+                    <td class="px-3 py-1 text-right font-bold tabular-nums text-slate-900 dark:text-white" data-cable-row-total>${rowTotal(row, quantities)}</td>
                 </tr>`).join('');
         }).join('');
 

@@ -259,7 +259,7 @@ function initDmxPatch() {
             return;
         }
 
-        const inputClass = 'w-full rounded-md border-transparent bg-transparent px-1.5 py-1 text-sm hover:border-slate-300 focus:border-orange-500 focus:ring-orange-500 dark:hover:border-slate-600';
+        const inputClass = 'w-full rounded-md border-transparent bg-transparent px-1.5 py-1 text-base sm:text-sm hover:border-slate-300 focus:border-orange-500 focus:ring-orange-500 dark:hover:border-slate-600';
         body.innerHTML = rows.map((row) => {
             const addressAlert = check.overlaps.has(row.id) || check.outOfRange.has(row.id);
             const numberAlert = check.duplicates.has(row.id);
@@ -379,8 +379,8 @@ function initDmxPatch() {
         row.className = 'flex items-center gap-2';
         row.dataset.role = 'new-mode';
         row.innerHTML = `
-            <input type="text" data-mode-name maxlength="120" placeholder="Nom du mode" value="${escapeHtml(mode.name)}" class="flex-1 min-w-0 py-2 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-white text-sm focus:border-orange-500 focus:ring-orange-500">
-            <input type="number" data-mode-channels min="1" max="512" placeholder="Canaux" value="${escapeHtml(mode.channels)}" class="w-24 py-2 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-white text-sm focus:border-orange-500 focus:ring-orange-500">
+            <input type="text" data-mode-name maxlength="120" placeholder="Nom du mode" value="${escapeHtml(mode.name)}" class="flex-1 min-w-0 py-2 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-white text-base sm:text-sm focus:border-orange-500 focus:ring-orange-500">
+            <input type="number" data-mode-channels min="1" max="512" placeholder="Canaux" value="${escapeHtml(mode.channels)}" class="w-24 py-2 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-white text-base sm:text-sm focus:border-orange-500 focus:ring-orange-500">
             <button type="button" data-action="remove-mode" class="px-1 text-slate-400 hover:text-red-600" aria-label="Retirer ce mode">✕</button>`;
         newModes.append(row);
     }

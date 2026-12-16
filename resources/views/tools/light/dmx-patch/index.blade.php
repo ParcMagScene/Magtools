@@ -20,7 +20,7 @@
                                 class="w-full py-3 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white focus:border-orange-500 focus:ring-orange-500">
                         </div>
                         <div class="flex flex-wrap gap-2 text-sm">
-                            <select data-field="saves" class="basis-full min-w-0 py-2 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white text-sm focus:border-orange-500 focus:ring-orange-500" aria-label="{{ __('Patchs enregistrés') }}"></select>
+                            <select data-field="saves" class="basis-full min-w-0 py-2 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white text-base sm:text-sm focus:border-orange-500 focus:ring-orange-500" aria-label="{{ __('Patchs enregistrés') }}"></select>
                             <button type="button" data-action="save" class="flex-1 px-3 py-2 rounded-xl font-semibold border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-orange-400">{{ __('Enregistrer') }}</button>
                             <button type="button" data-action="new-patch" class="flex-1 px-3 py-2 rounded-xl font-semibold border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-orange-400">{{ __('Nouveau') }}</button>
                         </div>

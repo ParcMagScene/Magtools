@@ -6,7 +6,7 @@
     </x-slot>
 
     @php
-        $inputClass = 'w-full py-2.5 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white text-sm focus:border-orange-500 focus:ring-orange-500';
+        $inputClass = 'w-full py-2.5 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-white text-base sm:text-sm focus:border-orange-500 focus:ring-orange-500';
         $chipClass = 'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm font-medium transition';
         $chipOff = 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-orange-400';
         $chipOn = 'border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-300';
@@ -58,7 +58,7 @@
 
             <x-tools.section title="Listes enregistrées">
                 {{-- Dossiers --}}
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="relative flex flex-wrap items-center gap-2">
                     <a href="{{ route('prep-lists.index') }}" class="{{ $chipClass }} {{ $folderFilter === '' ? $chipOn : $chipOff }}">{{ __('Toutes') }} · {{ $totalCount }}</a>
                     @foreach ($folders as $folder)
                         <a href="{{ route('prep-lists.index', ['dossier' => $folder->id]) }}" class="{{ $chipClass }} {{ $currentFolder?->is($folder) ? $chipOn : $chipOff }}">{{ $folder->name }} · {{ $folder->lists_count }}</a>
@@ -67,9 +67,9 @@
                         <a href="{{ route('prep-lists.index', ['dossier' => \App\Http\Controllers\PrepListController::WITHOUT_FOLDER]) }}" class="{{ $chipClass }} {{ $folderFilter === \App\Http\Controllers\PrepListController::WITHOUT_FOLDER ? $chipOn : $chipOff }}">{{ __('Sans dossier') }} · {{ $withoutFolderCount }}</a>
                     @endif
 
-                    <details class="relative" @if ($errors->has('folder_name')) open @endif>
+                    <details class="sm:relative" @if ($errors->has('folder_name')) open @endif>
                         <summary class="list-none cursor-pointer text-sm font-semibold text-orange-600 dark:text-orange-400 px-2 py-1">{{ __('+ Dossier') }}</summary>
-                        <form method="POST" action="{{ route('prep-lists.folders.store') }}" class="absolute z-20 mt-2 w-72 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 shadow-lg space-y-2">
+                        <form method="POST" action="{{ route('prep-lists.folders.store') }}" class="absolute left-0 right-0 z-20 mt-2 w-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 shadow-lg space-y-2 sm:left-auto sm:right-auto sm:w-72">
                             @csrf
                             <label for="folder_name" class="block text-sm font-medium text-slate-700 dark:text-slate-300">{{ __('Nom du dossier') }}</label>
                             <input type="text" id="folder_name" name="folder_name" required maxlength="80" placeholder="{{ __('Festivals') }}" class="{{ $inputClass }}">
@@ -89,10 +89,10 @@
                     </form>
 
                     @if ($currentFolder)
-                        <div class="flex flex-wrap items-center gap-3 text-sm">
-                            <details class="relative">
+                        <div class="relative flex flex-wrap items-center gap-3 text-sm">
+                            <details class="sm:relative">
                                 <summary class="list-none cursor-pointer font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">{{ __('Renommer le dossier') }}</summary>
-                                <form method="POST" action="{{ route('prep-lists.folders.update', $currentFolder) }}" class="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 shadow-lg space-y-2">
+                                <form method="POST" action="{{ route('prep-lists.folders.update', $currentFolder) }}" class="absolute left-0 right-0 z-20 mt-2 w-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 shadow-lg space-y-2 sm:left-auto sm:right-auto sm:w-72">
                                     @csrf
                                     @method('PATCH')
                                     <label for="rename_folder" class="sr-only">{{ __('Nouveau nom') }}</label>
@@ -132,7 +132,7 @@
                                         @method('PATCH')
                                         <label for="move-{{ $list->id }}" class="sr-only">{{ __('Déplacer vers') }}</label>
                                         <select id="move-{{ $list->id }}" name="prep_folder_id" onchange="this.form.submit()"
-                                            class="py-1 pl-2 pr-7 rounded-lg border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 text-sm text-slate-500 focus:border-orange-500 focus:ring-orange-500">
+                                            class="py-1 pl-2 pr-7 rounded-lg border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 text-base sm:text-sm text-slate-500 focus:border-orange-500 focus:ring-orange-500">
                                             <option value="" @selected(! $list->prep_folder_id)>{{ __('Sans dossier') }}</option>
                                             @foreach ($folders as $folder)
                                                 <option value="{{ $folder->id }}" @selected($list->prep_folder_id === $folder->id)>{{ $folder->name }}</option>

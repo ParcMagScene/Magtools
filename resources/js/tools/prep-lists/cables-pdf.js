@@ -1,8 +1,9 @@
 // Listes de préparation — fiche câbles PDF : un A4 paysage par onglet (Light, Son…), toujours
-// la même forme. Toutes les cases existantes, 0 en gris, case grisée quand la longueur n'existe
-// pas au dépôt ; accessoires sous le tableau. Fond blanc, pensé pour l'impression.
+// la même forme. Les lignes vides (quantité 0 partout) sont masquées automatiquement, 0 en gris
+// dans les lignes remplies, case grisée quand la longueur n'existe pas au dépôt ; accessoires
+// sous le tableau. Fond blanc, pensé pour l'impression.
 import { jsPDF } from 'jspdf';
-import { formatLength, tableTotal } from './cables.js';
+import { formatLength, rowTotal, tableTotal } from './cables.js';
 
 const PAGE = { width: 297, height: 210, margin: 10 };
 const CONTENT_WIDTH = PAGE.width - PAGE.margin * 2;
@@ -131,17 +132,31 @@ function drawSection(doc, y, name) {
 export function generateCablesPdf({ header, tables, quantities, filename }) {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const bottom = PAGE.height - PAGE.margin - 6;
+    const quantityOf = (id) => quantities.get(id) ?? 0;
+    // Lignes vides masquées automatiquement dans le PDF : lignes sans quantité, sections et
+    // accessoires sans quantité, et onglets entièrement vides.
+    const visibleSections = (table) => table.sections
+        .map((section) => ({ ...section, rows: section.rows.filter((row) => rowTotal(row, quantities) > 0) }))
+        .filter((section) => section.rows.length);
+    const visibleAccessories = (table) => table.accessories.filter((item) => quantityOf(item.id) > 0);
+    let pageCount = 0;
 
-    tables.forEach((table, tableIndex) => {
-        if (tableIndex > 0) {
+    tables.forEach((table) => {
+        const sections = visibleSections(table);
+        const accessories = visibleAccessories(table);
+        if (!sections.length && !accessories.length) {
+            return;
+        }
+        if (pageCount > 0) {
             doc.addPage();
         }
+        pageCount++;
         const cellWidth = table.lengths.length ? (CONTENT_WIDTH - LABEL_WIDTH - TOTAL_WIDTH) / table.lengths.length : 0;
         let y = drawHeader(doc, header, table);
 
-        if (table.lengths.length) {
+        if (table.lengths.length && sections.length) {
             y = drawColumnTitles(doc, y, table, cellWidth);
-            table.sections.forEach((section) => {
+            sections.forEach((section) => {
                 if (y + ROW_HEIGHT * 2 > bottom) {
                     doc.addPage();
                     y = drawColumnTitles(doc, drawHeader(doc, header, table), table, cellWidth);
@@ -159,7 +174,7 @@ export function generateCablesPdf({ header, tables, quantities, filename }) {
         }
 
         // Accessoires (sans longueur) : trois colonnes « désignation …… quantité ».
-        if (table.accessories.length) {
+        if (accessories.length) {
             y += 3;
             if (y + ROW_HEIGHT * 2 > bottom) {
                 doc.addPage();
@@ -167,22 +182,22 @@ export function generateCablesPdf({ header, tables, quantities, filename }) {
             }
             y = drawSection(doc, y, 'Accessoires');
             const columnWidth = CONTENT_WIDTH / 3;
-            const perColumn = Math.ceil(table.accessories.length / 3);
+            const perColumn = Math.ceil(accessories.length / 3);
             const startY = y;
-            table.accessories.forEach((item, index) => {
+            accessories.forEach((item, index) => {
                 const column = Math.floor(index / perColumn);
                 const rowY = startY + (index % perColumn) * ROW_HEIGHT;
                 if (rowY + ROW_HEIGHT > bottom) {
                     return;
                 }
                 const x = PAGE.margin + column * columnWidth;
-                const quantity = quantities.get(item.id) ?? 0;
+                const quantity = quantityOf(item.id);
                 doc.setFont('helvetica', 'normal');
                 doc.setFontSize(7.5);
                 setColor(doc, 'setTextColor', COLORS.text);
                 doc.text(fit(doc, item.cable.row || item.name, columnWidth - 14), x + 1.5, rowY + ROW_HEIGHT * 0.7);
-                doc.setFont('helvetica', quantity ? 'bold' : 'normal');
-                setColor(doc, 'setTextColor', quantity ? COLORS.text : COLORS.zero);
+                doc.setFont('helvetica', 'bold');
+                setColor(doc, 'setTextColor', COLORS.text);
                 doc.text(String(quantity), x + columnWidth - 3, rowY + ROW_HEIGHT * 0.7, { align: 'right' });
             });
         }
