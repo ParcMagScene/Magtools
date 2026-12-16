@@ -96,7 +96,7 @@ class PrepListController extends Controller
         } elseif ($prepList->isProtected() && Hash::check($validated['code'], $prepList->access_code)) {
             $prepList->unlockIn($request->session());
         } else {
-            return back()->withErrors(['code' => __('Code incorrect.')]);
+            return redirect()->route('prep-lists.unlock', $prepList)->withErrors(['code' => __('Code incorrect.')]);
         }
 
         return redirect()->route('prep-lists.show', $prepList);
@@ -172,7 +172,7 @@ class PrepListController extends Controller
         $prepList->update(['prep_folder_id' => $validated['prep_folder_id'] ?? null]);
         $prepList->bumpRevision();
 
-        return back()->with('status', __('« :name » a été déplacée.', ['name' => $prepList->name]));
+        return redirect()->route('prep-lists.index')->with('status', __('« :name » a été déplacée.', ['name' => $prepList->name]));
     }
 
     /**

@@ -2,7 +2,7 @@
 // (une ligne par type, une colonne par longueur) ; chaque case est enregistrée aussitôt, et la
 // page récupère toutes les 5 secondes ce que les autres postes ont changé.
 import { setFamilyOrder } from './catalogue.js';
-import { buildCableTables, formatLength, quantitiesByItem, rowTotal, tableTotal } from './cables.js';
+import { buildCableTables, cablesForLocmat, formatLength, quantitiesByItem, rowTotal, tableTotal, withFreeLines } from './cables.js';
 import { buildPreparationTsv, downloadFile, exportFilename } from './export.js';
 import * as storage from './storage.js';
 
@@ -114,24 +114,22 @@ function initPrepListEditor() {
         return urls.line.replace('__LINE__', id);
     }
 
-    /** Lignes affichées dans les tableaux : ce sont elles, et seulement elles, qui partent dans Locmat. */
+    /** Lignes exportées dans Locmat : seules les catégories câbles (sans Conso, Gelats ni Autres). */
     function cableLines() {
-        return [...state.lines.values()].filter((line) => cableItemIds.has(line.itemId));
+        return cablesForLocmat([...state.lines.values()], cableTables);
     }
 
     /** Le fichier Locmat n'a de sens qu'avec au moins une case remplie. */
     function renderExports() {
-        $('[data-action="export-locmat"]').disabled = cableLines().length === 0;
+        const empty = cableLines().length === 0;
+        $('[data-action="export-locmat"]').disabled = empty;
+        $('[data-action="export-both"]').disabled = empty;
     }
 
     // ---------------------------------------------------------------- Tableaux des câbles
 
     const cableTables = buildCableTables(items, data.cableCategories ?? []);
     state.cableTab = cableTables[0]?.value ?? null;
-    const cableItemIds = new Set(cableTables.flatMap((table) => [
-        ...table.sections.flatMap((section) => section.rows.flatMap((row) => [...row.cells.values()])),
-        ...table.accessories,
-    ]).map((item) => item.id));
     const cableTablesContainer = $('[data-role="cable-tables"]');
     const cableTimers = new Map(); // id de référence → timer d'enregistrement
 
@@ -143,20 +141,48 @@ function initPrepListEditor() {
             aria-label="${escapeHtml(item.name)}">`;
     }
 
+    /** Tableaux courants, avec les lignes libres rattachées à l'onglet « Autres ». */
+    function currentTables() {
+        return withFreeLines(cableTables, [...state.lines.values()]);
+    }
+
+    /** Onglet « Autres » : désignation et quantité saisies librement (lignes libres). */
+    function renderAutres(table) {
+        const lines = table.freeLines ?? [];
+        const inputClass = 'py-2 px-3 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-white text-base sm:text-sm focus:border-orange-500 focus:ring-orange-500';
+        const lineRow = (line) => `<div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2">
+            <input type="text" value="${escapeHtml(line.name)}" maxlength="255" data-free-name="${line.id}" class="${inputClass} flex-1 min-w-[12rem]" aria-label="Désignation">
+            <input type="number" min="1" max="${MAX_QUANTITY}" value="${line.quantity}" data-free-quantity="${line.id}" class="${inputClass} w-20 text-center font-bold tabular-nums" aria-label="Quantité">
+            <button type="button" data-free-remove="${line.id}" class="px-3 py-2 rounded-xl text-sm font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300">Retirer</button>
+        </div>`;
+
+        return `<div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 space-y-3">
+            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Articles à désignation libre</h4>
+            <form data-role="free-line-form" class="flex flex-wrap items-center gap-2">
+                <input type="text" name="free_name" required maxlength="255" placeholder="Désignation" autocomplete="off" class="${inputClass} flex-1 min-w-[12rem]">
+                <input type="number" name="free_quantity" required min="1" max="${MAX_QUANTITY}" value="1" class="${inputClass} w-20 text-center font-bold tabular-nums" aria-label="Quantité">
+                <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-orange-500 text-white hover:bg-orange-600 disabled:opacity-40">Ajouter</button>
+            </form>
+            ${lines.length
+                ? `<div class="space-y-2">${lines.map(lineRow).join('')}</div>`
+                : '<p class="text-sm text-slate-500 dark:text-slate-400">Aucune ligne pour l\'instant : saisis une désignation et une quantité.</p>'}
+        </div>`;
+    }
+
     function renderCables() {
-        if (!cableTables.length) {
-            $('[data-role="cable-tabs"]').innerHTML = '';
-            cableTablesContainer.innerHTML = '<p class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">Aucun câble rangé pour l\'instant : l\'admin range les références dans « Tableau des câbles ».</p>';
-            return;
-        }
-
+        const tables = currentTables();
         const quantities = quantitiesByItem([...state.lines.values()]);
-        const table = cableTables.find((candidate) => candidate.value === state.cableTab) ?? cableTables[0];
+        const table = tables.find((candidate) => candidate.value === state.cableTab) ?? tables[0];
 
-        $('[data-role="cable-tabs"]').innerHTML = cableTables.map((candidate) => {
+        $('[data-role="cable-tabs"]').innerHTML = tables.map((candidate) => {
             const total = tableTotal(candidate, quantities);
             return `<button type="button" data-cable-tab="${candidate.value}" data-selected="${candidate === table}" class="rounded-lg px-3 py-2 text-sm font-semibold text-slate-500 dark:text-slate-400 data-[selected=true]:bg-white data-[selected=true]:text-slate-900 data-[selected=true]:shadow-sm dark:data-[selected=true]:bg-slate-700 dark:data-[selected=true]:text-white">${escapeHtml(candidate.label)}${total ? ` · <span class="text-orange-600 dark:text-orange-400" data-cable-tab-total="${candidate.value}">${total}</span>` : `<span data-cable-tab-total="${candidate.value}"></span>`}</button>`;
         }).join('');
+
+        if (table.value === 'autres') {
+            cableTablesContainer.innerHTML = renderAutres(table);
+            return;
+        }
 
         // Le champ en cours de saisie est reconstruit : on le remet au même endroit.
         const activeItem = document.activeElement?.dataset?.cableItem;
@@ -181,6 +207,11 @@ function initPrepListEditor() {
         }).join('');
 
         const accessories = table.accessories.filter((item) => !state.hideEmptyCables || quantities.get(item.id));
+
+        if (!table.lengths.length && !accessories.length) {
+            cableTablesContainer.innerHTML = `<p class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">Aucun article ${escapeHtml(table.label)} pour l\'instant.</p>`;
+            return;
+        }
 
         cableTablesContainer.innerHTML = `
             ${table.lengths.length ? `<div class="overflow-auto max-h-[calc(100vh-6rem)] rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
@@ -259,6 +290,100 @@ function initPrepListEditor() {
         if (input) {
             setCableQuantity(Number(input.dataset.cableItem), input.value.trim());
             refreshCableTotals(input);
+        }
+    });
+
+    cableTablesContainer.addEventListener('submit', async (event) => {
+        const form = event.target.closest('[data-role="free-line-form"]');
+        if (!form) {
+            return;
+        }
+        event.preventDefault();
+        const name = form.querySelector('[name="free_name"]').value.trim();
+        const quantity = Math.min(MAX_QUANTITY, Math.max(1, Math.round(Number(form.querySelector('[name="free_quantity"]').value) || 1)));
+        if (!name) {
+            return;
+        }
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        try {
+            const response = await request(`add-free:${Date.now()}`, urls.lines, 'POST', { name, quantity });
+            state.lines.set(response.line.id, response.line);
+            render();
+        } catch {
+            state.revision = -1;
+            refreshStatus();
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    cableTablesContainer.addEventListener('change', async (event) => {
+        const nameInput = event.target.closest('[data-free-name]');
+        if (nameInput) {
+            const id = Number(nameInput.dataset.freeName);
+            const line = state.lines.get(id);
+            if (!line) {
+                return;
+            }
+            const name = nameInput.value.trim();
+            if (!name) {
+                nameInput.value = line.name;
+                return;
+            }
+            if (name === line.name) {
+                return;
+            }
+            line.name = name;
+            try {
+                await request(`free:${id}:name`, lineUrl(id), 'PATCH', { name });
+                render();
+            } catch {
+                state.revision = -1;
+                refreshStatus();
+            }
+            return;
+        }
+
+        const quantityInput = event.target.closest('[data-free-quantity]');
+        if (quantityInput) {
+            const id = Number(quantityInput.dataset.freeQuantity);
+            const line = state.lines.get(id);
+            if (!line) {
+                return;
+            }
+            const quantity = Math.min(MAX_QUANTITY, Math.max(1, Math.round(Number(quantityInput.value) || 1)));
+            quantityInput.value = quantity;
+            if (quantity === line.quantity) {
+                return;
+            }
+            line.quantity = quantity;
+            try {
+                await request(`free:${id}:quantity`, lineUrl(id), 'PATCH', { quantity });
+                render();
+            } catch {
+                state.revision = -1;
+                refreshStatus();
+            }
+        }
+    });
+
+    cableTablesContainer.addEventListener('click', async (event) => {
+        const remove = event.target.closest('[data-free-remove]');
+        if (!remove) {
+            return;
+        }
+        const id = Number(remove.dataset.freeRemove);
+        if (!window.confirm('Retirer cette ligne ?')) {
+            return;
+        }
+        state.lines.delete(id);
+        render();
+        try {
+            await request(`remove:${id}`, lineUrl(id), 'DELETE');
+        } catch {
+            state.revision = -1;
+            refreshStatus();
         }
     });
 
@@ -395,14 +520,17 @@ function initPrepListEditor() {
         const action = event.target.closest('[data-action]')?.dataset.action;
         const filename = exportFilename(state.header.name, state.profile);
 
-        if (action === 'export-cables-pdf') {
+        if (action === 'export-cables-pdf' || (action === 'export-both' && cableLines().length)) {
             const { generateCablesPdf } = await import('./cables-pdf.js');
             generateCablesPdf({
                 header: state.header,
-                tables: cableTables,
+                tables: currentTables(),
                 quantities: quantitiesByItem([...state.lines.values()]),
                 filename: `cables_${filename}`,
             });
+            if (action === 'export-both') {
+                downloadFile(buildPreparationTsv(cableLines()), `${filename}.csv`, 'text/csv;charset=utf-8');
+            }
         } else if (action === 'export-locmat' && cableLines().length) {
             // Fichier à importer dans Locmat : type de ligne, code article, quantité (tabulations).
             downloadFile(buildPreparationTsv(cableLines()), `${filename}.csv`, 'text/csv;charset=utf-8');

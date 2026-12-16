@@ -64,7 +64,7 @@ class PrepItemController extends Controller
         return view('admin.prep-items.create', [
             'item' => new PrepItem,
             ...$this->suggestions(),
-            'cableCategories' => PrepCableCategory::cases(),
+            'cableCategories' => PrepCableCategory::classifiableCases(),
         ]);
     }
 
@@ -81,7 +81,7 @@ class PrepItemController extends Controller
         return view('admin.prep-items.edit', [
             'item' => $prepItem,
             ...$this->suggestions(),
-            'cableCategories' => PrepCableCategory::cases(),
+            'cableCategories' => PrepCableCategory::classifiableCases(),
         ]);
     }
 
@@ -101,7 +101,7 @@ class PrepItemController extends Controller
     {
         $prepItem->delete();
 
-        return back()->with('status', __('Référence :reference supprimée.', ['reference' => $prepItem->reference]));
+        return redirect()->route('admin.prep-items.index')->with('status', __('Référence :reference supprimée.', ['reference' => $prepItem->reference]));
     }
 
     public function toggleHidden(Request $request, PrepItem $prepItem): RedirectResponse|JsonResponse
@@ -113,7 +113,7 @@ class PrepItemController extends Controller
             return response()->json(['on' => ! $prepItem->hidden]);
         }
 
-        return back()->with('status', $prepItem->hidden
+        return redirect()->route('admin.prep-items.index')->with('status', $prepItem->hidden
             ? __(':reference est masquée dans les listes.', ['reference' => $prepItem->reference])
             : __(':reference est de nouveau proposée dans les listes.', ['reference' => $prepItem->reference]));
     }
@@ -129,7 +129,7 @@ class PrepItemController extends Controller
             return response()->json(['on' => ! $prepItem->unavailable]);
         }
 
-        return back()->with('status', $prepItem->unavailable
+        return redirect()->route('admin.prep-items.index')->with('status', $prepItem->unavailable
             ? __(':reference est marquée indisponible.', ['reference' => $prepItem->reference])
             : __(':reference est de nouveau disponible.', ['reference' => $prepItem->reference]));
     }
@@ -141,11 +141,16 @@ class PrepItemController extends Controller
     {
         $category = (string) $request->query('onglet', '');
         $toCheck = $request->boolean('a_verifier');
+        $tab = PrepCableCategory::tryFrom($category);
+        if ($tab && ! $tab->isClassifiable()) {
+            $tab = null;
+            $category = '';
+        }
 
         $items = PrepItem::query()
             ->where(fn (Builder $query) => $query->whereNotNull('cable_category')->orWhere(fn (Builder $candidates) => $candidates->cableCandidates()))
             ->when($category === 'aucun', fn (Builder $query) => $query->whereNull('cable_category'))
-            ->when(PrepCableCategory::tryFrom($category), fn (Builder $query, PrepCableCategory $tab) => $query->where('cable_category', $tab))
+            ->when($tab, fn (Builder $query, PrepCableCategory $tab) => $query->where('cable_category', $tab))
             ->when($toCheck, fn (Builder $query) => $query->where('cable_checked', false))
             ->orderBy('cable_category')->orderBy('cable_section')->orderBy('cable_row')->orderBy('cable_length_m')->orderBy('reference')
             ->paginate(60)
@@ -153,7 +158,7 @@ class PrepItemController extends Controller
 
         return view('admin.prep-items.cables', [
             'items' => $items,
-            'categories' => PrepCableCategory::cases(),
+            'categories' => PrepCableCategory::classifiableCases(),
             'filters' => ['category' => $category, 'toCheck' => $toCheck],
             'stats' => [
                 'classified' => PrepItem::whereNotNull('cable_category')->count(),
@@ -168,7 +173,7 @@ class PrepItemController extends Controller
     public function updateCable(Request $request, PrepItem $prepItem): RedirectResponse
     {
         $validated = $request->validate([
-            'cable_category' => ['nullable', Rule::enum(PrepCableCategory::class)],
+            'cable_category' => ['nullable', Rule::enum(PrepCableCategory::class)->except(PrepCableCategory::Other)],
             'cable_section' => ['nullable', 'string', 'max:120'],
             'cable_row' => ['nullable', 'required_with:cable_category', 'string', 'max:160'],
             'cable_length_m' => ['nullable', 'numeric', 'min:0.1', 'max:1000'],
@@ -183,7 +188,7 @@ class PrepItemController extends Controller
             'cable_checked' => true,
         ]);
 
-        return back()->with('status', __(':reference rangée.', ['reference' => $prepItem->reference]));
+        return redirect()->route('admin.prep-items.cables')->with('status', __(':reference rangée.', ['reference' => $prepItem->reference]));
     }
 
     /**
@@ -192,7 +197,7 @@ class PrepItemController extends Controller
     public function cablesVisibility(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'onglet' => ['nullable', Rule::enum(PrepCableCategory::class)],
+            'onglet' => ['nullable', Rule::enum(PrepCableCategory::class)->except(PrepCableCategory::Other)],
             'hidden' => ['required', 'boolean'],
         ]);
 
@@ -201,7 +206,7 @@ class PrepItemController extends Controller
             ->when($validated['onglet'] ?? null, fn (Builder $query, string $tab) => $query->where('cable_category', $tab))
             ->update(['hidden' => $hidden]);
 
-        return back()->with('status', $hidden
+        return redirect()->route('admin.prep-items.cables')->with('status', $hidden
             ? trans_choice(':count câble masqué : active ceux que tu utilises.|:count câbles masqués : active ceux que tu utilises.', $count)
             : trans_choice(':count câble affiché.|:count câbles affichés.', $count));
     }
@@ -210,7 +215,7 @@ class PrepItemController extends Controller
     {
         $count = ClassifyPrepCables::classifyNew();
 
-        return back()->with('status', trans_choice(':count référence rangée automatiquement.|:count références rangées automatiquement.', $count));
+        return redirect()->route('admin.prep-items.cables')->with('status', trans_choice(':count référence rangée automatiquement.|:count références rangées automatiquement.', $count));
     }
 
     /**
@@ -290,7 +295,7 @@ class PrepItemController extends Controller
             }
         }
 
-        return back()->with('status', trans_choice(':count référence déplacée dans « :name ».|:count références déplacées dans « :name ».', $count, ['name' => $validated['name']]));
+        return redirect()->route('admin.prep-items.index')->with('status', trans_choice(':count référence déplacée dans « :name ».|:count références déplacées dans « :name ».', $count, ['name' => $validated['name']]));
     }
 
     /**
@@ -303,7 +308,7 @@ class PrepItemController extends Controller
 
         $count = $this->nodeQuery($validated)->update(['hidden' => $hidden]);
 
-        return back()->with('status', $hidden
+        return redirect()->route('admin.prep-items.index')->with('status', $hidden
             ? trans_choice(':count référence masquée.|:count références masquées.', $count)
             : trans_choice(':count référence de nouveau proposée.|:count références de nouveau proposées.', $count));
     }
@@ -393,7 +398,7 @@ class PrepItemController extends Controller
 
         PrepFamily::move($validated['family'], $validated['direction'] === 'up' ? -1 : 1);
 
-        return back();
+        return redirect()->route('admin.prep-items.index');
     }
 
     /**

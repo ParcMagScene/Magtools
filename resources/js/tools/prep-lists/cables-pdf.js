@@ -1,7 +1,7 @@
 // Listes de préparation — fiche câbles PDF : un A4 paysage par onglet (Light, Son…), toujours
-// la même forme. Les lignes vides (quantité 0 partout) sont masquées automatiquement, 0 en gris
-// dans les lignes remplies, case grisée quand la longueur n'existe pas au dépôt ; accessoires
-// sous le tableau. Fond blanc, pensé pour l'impression.
+// la même forme. Les lignes vides et les colonnes de longueur non utilisées sont masquées,
+// les cases vides ou à 0 restent blanches ; accessoires sous le tableau. Fond blanc, pensé pour
+// l'impression.
 import { jsPDF } from 'jspdf';
 import { formatLength, rowTotal, tableTotal } from './cables.js';
 
@@ -14,9 +14,7 @@ const TOTAL_WIDTH = 14;
 const COLORS = {
     text: [15, 23, 42],
     muted: [100, 116, 139],
-    zero: [190, 197, 207],
     rule: [203, 213, 225],
-    missing: [226, 232, 240],
     band: [255, 247, 237],
     accent: [234, 88, 12],
     accentDark: [194, 65, 12],
@@ -35,22 +33,29 @@ function fit(doc, text, width) {
     return doc.splitTextToSize(pdfSafe(text), width)[0] ?? '';
 }
 
+function categoryTitle(table) {
+    return table.pdfOnly ? table.label.toUpperCase() : `CÂBLES ${table.label.toUpperCase()}`;
+}
+
 function drawHeader(doc, header, table) {
     let y = PAGE.margin + 3;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    setColor(doc, 'setTextColor', COLORS.accent);
-    doc.text(pdfSafe(`MAGSCENE · CÂBLES ${table.label.toUpperCase()}`), PAGE.margin, y);
 
-    doc.setFont('helvetica', 'normal');
-    setColor(doc, 'setTextColor', COLORS.muted);
-    doc.text(pdfSafe(`Préparé par : ${header.prepared_by || '________________'}    Vérifié par : ________________`), PAGE.width - PAGE.margin, y, { align: 'right' });
-
-    y += 6.5;
+    // Nom de l'affaire en premier, au-dessus de la catégorie.
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
     setColor(doc, 'setTextColor', COLORS.text);
     doc.text(fit(doc, header.name || 'Liste de préparation', CONTENT_WIDTH * 0.6), PAGE.margin, y);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    setColor(doc, 'setTextColor', COLORS.muted);
+    doc.text(pdfSafe(`Préparé par : ${header.prepared_by || '________________'}    Vérifié par : ________________`), PAGE.width - PAGE.margin, y, { align: 'right' });
+
+    y += 7;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    setColor(doc, 'setTextColor', COLORS.accent);
+    doc.text(pdfSafe(categoryTitle(table)), PAGE.margin, y);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
@@ -65,50 +70,48 @@ function drawHeader(doc, header, table) {
     return y + 3;
 }
 
-function drawColumnTitles(doc, y, table, cellWidth) {
+function drawColumnTitles(doc, y, lengths, cellWidth) {
     setColor(doc, 'setFillColor', [241, 245, 249]);
     doc.rect(PAGE.margin, y, CONTENT_WIDTH, ROW_HEIGHT, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
     setColor(doc, 'setTextColor', COLORS.muted);
     doc.text('Câble', PAGE.margin + 1.5, y + ROW_HEIGHT * 0.7);
-    table.lengths.forEach((length, index) => {
+    lengths.forEach((length, index) => {
         doc.text(`${formatLength(length)} m`, PAGE.margin + LABEL_WIDTH + cellWidth * (index + 0.5), y + ROW_HEIGHT * 0.7, { align: 'center' });
     });
     doc.text('Total', PAGE.width - PAGE.margin - 1.5, y + ROW_HEIGHT * 0.7, { align: 'right' });
     return y + ROW_HEIGHT;
 }
 
-function drawCable(doc, y, row, table, cellWidth, quantities) {
+function drawCable(doc, y, row, lengths, cellWidth, quantities) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     setColor(doc, 'setTextColor', COLORS.text);
     doc.text(fit(doc, row.label, LABEL_WIDTH - 3), PAGE.margin + 1.5, y + ROW_HEIGHT * 0.7);
 
     let total = 0;
-    table.lengths.forEach((length, index) => {
-        const x = PAGE.margin + LABEL_WIDTH + cellWidth * index;
+    lengths.forEach((length, index) => {
         const item = row.cells.get(length);
-        if (!item) {
-            setColor(doc, 'setFillColor', COLORS.missing);
-            doc.rect(x, y, cellWidth, ROW_HEIGHT, 'F');
+        const quantity = item ? quantities.get(item.id) ?? 0 : 0;
+        total += quantity;
+        if (!quantity) {
             return;
         }
-        const quantity = quantities.get(item.id) ?? 0;
-        total += quantity;
-        doc.setFont('helvetica', quantity ? 'bold' : 'normal');
-        setColor(doc, 'setTextColor', quantity ? COLORS.text : COLORS.zero);
+        const x = PAGE.margin + LABEL_WIDTH + cellWidth * index;
+        doc.setFont('helvetica', 'bold');
+        setColor(doc, 'setTextColor', COLORS.text);
         doc.text(String(quantity), x + cellWidth / 2, y + ROW_HEIGHT * 0.7, { align: 'center' });
     });
 
-    doc.setFont('helvetica', total ? 'bold' : 'normal');
-    setColor(doc, 'setTextColor', total ? COLORS.text : COLORS.zero);
+    doc.setFont('helvetica', 'bold');
+    setColor(doc, 'setTextColor', COLORS.text);
     doc.text(String(total), PAGE.width - PAGE.margin - 1.5, y + ROW_HEIGHT * 0.7, { align: 'right' });
 
     setColor(doc, 'setDrawColor', COLORS.rule);
     doc.setLineWidth(0.15);
     doc.line(PAGE.margin, y + ROW_HEIGHT, PAGE.width - PAGE.margin, y + ROW_HEIGHT);
-    table.lengths.forEach((_, index) => {
+    lengths.forEach((_, index) => {
         const x = PAGE.margin + LABEL_WIDTH + cellWidth * index;
         doc.line(x, y, x, y + ROW_HEIGHT);
     });
@@ -139,73 +142,104 @@ export function generateCablesPdf({ header, tables, quantities, filename }) {
         .map((section) => ({ ...section, rows: section.rows.filter((row) => rowTotal(row, quantities) > 0) }))
         .filter((section) => section.rows.length);
     const visibleAccessories = (table) => table.accessories.filter((item) => quantityOf(item.id) > 0);
+    const visibleFreeLines = (table) => (table.freeLines ?? []).filter((line) => line.quantity > 0 && line.name?.trim());
+    // Colonnes du tableau : seulement les longueurs qui ont une quantité dans les lignes affichées.
+    const usedLengths = (table, sections) => {
+        const used = new Set();
+        sections.forEach((section) => section.rows.forEach((row) => {
+            table.lengths.forEach((length) => {
+                const item = row.cells.get(length);
+                if (item && quantityOf(item.id) > 0) {
+                    used.add(length);
+                }
+            });
+        }));
+        return table.lengths.filter((length) => used.has(length));
+    };
     let pageCount = 0;
 
     tables.forEach((table) => {
         const sections = visibleSections(table);
         const accessories = visibleAccessories(table);
-        if (!sections.length && !accessories.length) {
+        const freeLines = visibleFreeLines(table);
+        if (!sections.length && !accessories.length && !freeLines.length) {
             return;
         }
         if (pageCount > 0) {
             doc.addPage();
         }
         pageCount++;
-        const cellWidth = table.lengths.length ? (CONTENT_WIDTH - LABEL_WIDTH - TOTAL_WIDTH) / table.lengths.length : 0;
+        const lengths = usedLengths(table, sections);
+        const cellWidth = lengths.length ? (CONTENT_WIDTH - LABEL_WIDTH - TOTAL_WIDTH) / lengths.length : 0;
         let y = drawHeader(doc, header, table);
 
-        if (table.lengths.length && sections.length) {
-            y = drawColumnTitles(doc, y, table, cellWidth);
+        if (lengths.length && sections.length) {
+            y = drawColumnTitles(doc, y, lengths, cellWidth);
             sections.forEach((section) => {
                 if (y + ROW_HEIGHT * 2 > bottom) {
                     doc.addPage();
-                    y = drawColumnTitles(doc, drawHeader(doc, header, table), table, cellWidth);
+                    y = drawColumnTitles(doc, drawHeader(doc, header, table), lengths, cellWidth);
                 }
                 y = drawSection(doc, y, section.name);
                 section.rows.forEach((row) => {
                     if (y + ROW_HEIGHT > bottom) {
                         doc.addPage();
-                        y = drawColumnTitles(doc, drawHeader(doc, header, table), table, cellWidth);
+                        y = drawColumnTitles(doc, drawHeader(doc, header, table), lengths, cellWidth);
                     }
-                    drawCable(doc, y, row, table, cellWidth, quantities);
+                    drawCable(doc, y, row, lengths, cellWidth, quantities);
                     y += ROW_HEIGHT;
                 });
             });
         }
 
-        // Accessoires (sans longueur) : trois colonnes « désignation …… quantité ».
-        if (accessories.length) {
-            y += 3;
-            if (y + ROW_HEIGHT * 2 > bottom) {
-                doc.addPage();
-                y = drawHeader(doc, header, table);
-            }
-            y = drawSection(doc, y, 'Accessoires');
+        // Accessoires (sans longueur) et articles libres : trois colonnes « désignation …… quantité ».
+        const entries = [
+            ...accessories.map((item) => ({ label: item.cable.row || item.name, quantity: quantityOf(item.id) })),
+            ...freeLines.map((line) => ({ label: line.name.trim(), quantity: line.quantity })),
+        ];
+        if (entries.length) {
+            const sectionName = table.pdfOnly ? 'Articles' : 'Accessoires';
             const columnWidth = CONTENT_WIDTH / 3;
-            const perColumn = Math.ceil(accessories.length / 3);
-            const startY = y;
-            accessories.forEach((item, index) => {
-                const column = Math.floor(index / perColumn);
-                const rowY = startY + (index % perColumn) * ROW_HEIGHT;
-                if (rowY + ROW_HEIGHT > bottom) {
-                    return;
+            let index = 0;
+            while (index < entries.length) {
+                if (y + ROW_HEIGHT * 2 > bottom) {
+                    doc.addPage();
+                    y = drawHeader(doc, header, table);
+                } else if (index === 0) {
+                    y += 3;
                 }
-                const x = PAGE.margin + column * columnWidth;
-                const quantity = quantityOf(item.id);
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(7.5);
-                setColor(doc, 'setTextColor', COLORS.text);
-                doc.text(fit(doc, item.cable.row || item.name, columnWidth - 14), x + 1.5, rowY + ROW_HEIGHT * 0.7);
-                doc.setFont('helvetica', 'bold');
-                setColor(doc, 'setTextColor', COLORS.text);
-                doc.text(String(quantity), x + columnWidth - 3, rowY + ROW_HEIGHT * 0.7, { align: 'right' });
-            });
+                y = drawSection(doc, y, sectionName);
+                const rowsAvailable = Math.max(1, Math.floor((bottom - y) / ROW_HEIGHT));
+                const perColumn = Math.min(Math.ceil((entries.length - index) / 3), rowsAvailable);
+                const pageEntries = entries.slice(index, index + perColumn * 3);
+                pageEntries.forEach((entry, position) => {
+                    const column = Math.floor(position / perColumn);
+                    const rowY = y + (position % perColumn) * ROW_HEIGHT;
+                    const x = PAGE.margin + column * columnWidth;
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(7.5);
+                    setColor(doc, 'setTextColor', COLORS.text);
+                    doc.text(fit(doc, entry.label, columnWidth - 14), x + 1.5, rowY + ROW_HEIGHT * 0.7);
+                    doc.setFont('helvetica', 'bold');
+                    setColor(doc, 'setTextColor', COLORS.text);
+                    doc.text(String(entry.quantity), x + columnWidth - 3, rowY + ROW_HEIGHT * 0.7, { align: 'right' });
+                });
+                y += perColumn * ROW_HEIGHT;
+                index += pageEntries.length;
+                if (index < entries.length) {
+                    doc.addPage();
+                    y = drawHeader(doc, header, table);
+                }
+            }
         }
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
         setColor(doc, 'setTextColor', COLORS.muted);
-        doc.text(`${tableTotal(table, quantities)} câbles et accessoires · case grisée = longueur absente du dépôt`, PAGE.margin, PAGE.height - PAGE.margin);
+        const footerLabel = table.pdfOnly
+            ? `${tableTotal(table, quantities)} articles`
+            : `${tableTotal(table, quantities)} câbles et accessoires`;
+        doc.text(footerLabel, PAGE.margin, PAGE.height - PAGE.margin);
         doc.text(pdfSafe(`Magscene Tools · ${new Date().toLocaleDateString('fr-FR')}`), PAGE.width - PAGE.margin, PAGE.height - PAGE.margin, { align: 'right' });
     });
 

@@ -23,7 +23,7 @@ class AdminAuthController extends Controller
         $expectedCode = (string) config('admin.access_code');
 
         if ($expectedCode === '' || ! hash_equals($expectedCode, (string) $request->input('code'))) {
-            return back()->withErrors(['code' => __('Code incorrect.')])->onlyInput('code');
+            return redirect()->route('admin.login')->withErrors(['code' => __('Code incorrect.')])->onlyInput('code');
         }
 
         $request->session()->regenerate();

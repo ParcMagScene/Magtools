@@ -30,7 +30,7 @@ class PrepItemRequest extends FormRequest
             'kind' => ['nullable', 'string', 'max:120'],
             'hidden' => ['boolean'],
             'unavailable' => ['boolean'],
-            'cable_category' => ['nullable', Rule::enum(PrepCableCategory::class)],
+            'cable_category' => ['nullable', Rule::enum(PrepCableCategory::class)->except(PrepCableCategory::Other)],
             'cable_section' => ['nullable', 'string', 'max:120'],
             'cable_row' => ['nullable', 'required_with:cable_category', 'string', 'max:160'],
             'cable_length_m' => ['nullable', 'numeric', 'min:0.1', 'max:1000'],

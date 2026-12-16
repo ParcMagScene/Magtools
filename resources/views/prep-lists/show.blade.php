@@ -71,8 +71,12 @@
                             <input type="checkbox" data-field="hide-empty-cables" class="rounded border-slate-300 text-orange-500 focus:ring-orange-500">
                             {{ __('Masquer les lignes vides') }}
                         </label>
-                        <button type="button" data-action="export-cables-pdf" class="px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-orange-400">{{ __('Export PDF') }}</button>
-                        <button type="button" data-action="export-locmat" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-orange-500 text-white hover:bg-orange-600 disabled:opacity-40">{{ __('Export Locmat') }}</button>
+                        <div role="group" aria-label="{{ __('Export') }}" class="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60 p-1 max-w-full">
+                            <span class="px-2 text-sm font-semibold text-slate-500 dark:text-slate-400">{{ __('Export') }}</span>
+                            <button type="button" data-action="export-cables-pdf" class="px-3 py-2 rounded-lg text-sm font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-orange-400">{{ __('PDF') }}</button>
+                            <button type="button" data-action="export-locmat" class="px-3 py-2 rounded-lg text-sm font-semibold bg-orange-500 text-white hover:bg-orange-600 disabled:opacity-40">{{ __('Locmat') }}</button>
+                            <button type="button" data-action="export-both" class="px-3 py-2 rounded-lg text-sm font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-orange-400 disabled:opacity-40">{{ __('PDF + Locmat') }}</button>
+                        </div>
                     </div>
                 </div>
                 <div data-role="cable-tables"></div>

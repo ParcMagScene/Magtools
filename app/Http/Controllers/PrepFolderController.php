@@ -32,7 +32,7 @@ class PrepFolderController extends Controller
 
         $prepFolder->update(['name' => $validated['folder_name']]);
 
-        return back()->with('status', __('Dossier renommé en « :name ».', ['name' => $prepFolder->name]));
+        return redirect()->route('prep-lists.index', ['dossier' => $prepFolder->id])->with('status', __('Dossier renommé en « :name ».', ['name' => $prepFolder->name]));
     }
 
     /**

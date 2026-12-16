@@ -15,6 +15,6 @@ class FixtureFileController extends Controller
 
         $file->delete();
 
-        return back()->with('status', __('Fichier supprimé.'));
+        return redirect()->route('admin.fixtures.edit', ['fixture' => $fixture])->with('status', __('Fichier supprimé.'));
     }
 }

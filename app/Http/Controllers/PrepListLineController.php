@@ -52,10 +52,16 @@ class PrepListLineController extends Controller
     public function update(Request $request, PrepList $prepList, PrepListLine $line): JsonResponse
     {
         $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
             'quantity' => ['sometimes', 'required', 'integer', 'min:1', 'max:999'],
             'line_type' => ['sometimes', 'required', Rule::enum(PrepLineType::class)],
             'comment' => ['sometimes', 'nullable', 'string', 'max:120'],
         ]);
+
+        // La désignation d'une référence de la base vient de l'admin, pas de la liste.
+        if ($line->prep_item_id !== null) {
+            unset($validated['name']);
+        }
 
         $line->update($validated);
         $prepList->bumpRevision();

@@ -56,7 +56,7 @@ export function buildCableTables(items, categories) {
             accessories: accessories.sort((a, b) => (a.cable.row || a.name).localeCompare(b.cable.row || b.name, 'fr')),
             itemIds: new Set(cableItems.map((item) => item.id)),
         };
-    }).filter((table) => table.itemIds.size > 0);
+    }).filter((table) => table.itemIds.size > 0 || table.pdfOnly);
 }
 
 /** Quantité demandée par référence de la base (somme des lignes de la liste). */
@@ -84,5 +84,30 @@ export function tableTotal(table, quantities) {
     table.itemIds.forEach((id) => {
         total += quantities.get(id) ?? 0;
     });
+    (table.freeLines ?? []).forEach((line) => {
+        total += Number(line.quantity) || 0;
+    });
     return total;
+}
+
+/** Lignes libres (articles « Autres » saisis par les utilisateurs). */
+export function withFreeLines(tables, lines) {
+    const freeLines = lines.filter((line) => !line.itemId);
+    return tables.map((table) => (table.value === 'autres' ? { ...table, freeLines } : table));
+}
+
+/**
+ * Lignes exportées dans Locmat : uniquement les références des catégories câbles.
+ * Les catégories PDF-only (Conso, Gelats, Autres) et les lignes libres sont exclues.
+ */
+export function cablesForLocmat(lines, tables) {
+    const itemIds = new Set(tables
+        .filter((table) => !table.pdfOnly)
+        .flatMap((table) => [
+            ...table.sections.flatMap((section) => section.rows.flatMap((row) => [...row.cells.values()])),
+            ...table.accessories,
+        ])
+        .map((item) => item.id));
+
+    return lines.filter((line) => line.itemId && itemIds.has(line.itemId));
 }

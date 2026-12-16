@@ -56,7 +56,7 @@ class FixtureCategoryController extends Controller
     public function destroy(FixtureCategory $fixtureCategory): RedirectResponse
     {
         if ($fixtureCategory->fixtures()->exists()) {
-            return back()->with('error', __('Impossible de supprimer cette catégorie : des fixtures y sont encore associées.'));
+            return redirect()->route('admin.fixture-categories.index')->with('error', __('Impossible de supprimer cette catégorie : des fixtures y sont encore associées.'));
         }
 
         $fixtureCategory->delete();

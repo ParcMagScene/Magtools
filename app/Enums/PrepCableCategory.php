@@ -12,6 +12,9 @@ enum PrepCableCategory: string
     case Structure = 'structure';
     case Video = 'video';
     case Power = 'elec';
+    case Consumables = 'conso';
+    case Gelats = 'gelats';
+    case Other = 'autres';
 
     public function label(): string
     {
@@ -21,7 +24,35 @@ enum PrepCableCategory: string
             self::Structure => 'Structure',
             self::Video => 'Vidéo',
             self::Power => 'Élec',
+            self::Consumables => 'Conso',
+            self::Gelats => 'Gelats',
+            self::Other => 'Autres',
         };
+    }
+
+    /**
+     * Catégories présentes dans le PDF seulement : jamais dans l'export Locmat.
+     */
+    public function isPdfOnly(): bool
+    {
+        return in_array($this, [self::Consumables, self::Gelats, self::Other], true);
+    }
+
+    /**
+     * Catégorie proposée pour classer une référence de la base. « Autres » est réservé aux
+     * lignes libres saisies dans les listes.
+     */
+    public function isClassifiable(): bool
+    {
+        return $this !== self::Other;
+    }
+
+    /**
+     * @return list<self>
+     */
+    public static function classifiableCases(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $category): bool => $category->isClassifiable()));
     }
 
     /**
@@ -44,6 +75,6 @@ enum PrepCableCategory: string
      */
     public static function options(): array
     {
-        return array_map(fn (self $category): array => ['value' => $category->value, 'label' => $category->label()], self::cases());
+        return array_map(fn (self $category): array => ['value' => $category->value, 'label' => $category->label(), 'pdfOnly' => $category->isPdfOnly()], self::cases());
     }
 }
