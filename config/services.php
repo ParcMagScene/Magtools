@@ -40,8 +40,4 @@ return [
         'password' => env('GDTF_SHARE_PASSWORD'),
     ],
 
-    'deploy_webhook' => [
-        'secret' => env('DEPLOY_WEBHOOK_SECRET'),
-    ],
-
 ];

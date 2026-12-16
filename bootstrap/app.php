@@ -21,11 +21,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => EnsureAdminAccess::class,
             'prep-list.unlocked' => EnsurePrepListUnlocked::class,
         ]);
-
-        // Le webhook GitHub est un appel serveur-à-serveur, sans session ni cookie CSRF.
-        $middleware->validateCsrfTokens(except: [
-            'deploy-webhook',
-        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

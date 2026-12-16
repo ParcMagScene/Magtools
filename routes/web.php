@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\DeployWebhookController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PrepFolderController;
 use App\Http\Controllers\PrepListController;
@@ -50,8 +49,6 @@ Route::prefix('listes')->name('prep-lists.')->whereNumber(['prepList', 'line', '
         Route::delete('dossiers/{prepFolder}', [PrepFolderController::class, 'destroy'])->name('folders.destroy');
     });
 });
-
-Route::post('/deploy-webhook', DeployWebhookController::class)->name('deploy-webhook');
 
 // Outils publics : utilisables sans compte, aucune connexion n'est requise.
 Route::prefix('outils')->name('outils.')->group(function () {
