@@ -127,6 +127,55 @@ function drawSection(doc, y, name) {
     return y + ROW_HEIGHT;
 }
 
+// Colonnes du tableau des gélatines : code, désignation, format, commentaire, quantité.
+const GEL_COLUMNS = [
+    { key: 'code', label: 'Code', width: 24 },
+    { key: 'name', label: 'Désignation', width: 100 },
+    { key: 'format', label: 'Format', width: 56 },
+    { key: 'comment', label: 'Commentaire', width: 78 },
+    { key: 'quantity', label: 'Qté', width: 19, align: 'right' },
+];
+
+function drawGelColumnTitles(doc, y) {
+    setColor(doc, 'setFillColor', [241, 245, 249]);
+    doc.rect(PAGE.margin, y, CONTENT_WIDTH, ROW_HEIGHT, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    setColor(doc, 'setTextColor', COLORS.muted);
+    let x = PAGE.margin;
+    GEL_COLUMNS.forEach((column) => {
+        const textX = column.align === 'right' ? x + column.width - 1.5 : x + 1.5;
+        doc.text(column.label, textX, y + ROW_HEIGHT * 0.7, column.align === 'right' ? { align: 'right' } : {});
+        x += column.width;
+    });
+    return y + ROW_HEIGHT;
+}
+
+function drawGelRow(doc, y, gel) {
+    const values = {
+        code: gel.code ?? '',
+        name: gel.name,
+        format: [gel.formatLabel, gel.formatNote ? `(${gel.formatNote})` : null].filter(Boolean).join(' '),
+        comment: gel.comment ?? '',
+        quantity: String(gel.quantity),
+    };
+    let x = PAGE.margin;
+    GEL_COLUMNS.forEach((column) => {
+        const bold = column.key === 'code' || column.key === 'quantity';
+        doc.setFont('helvetica', bold ? 'bold' : 'normal');
+        doc.setFontSize(column.key === 'comment' ? 7 : 8);
+        setColor(doc, 'setTextColor', column.key === 'comment' ? COLORS.muted : COLORS.text);
+        const width = column.width - 3;
+        const textX = column.align === 'right' ? x + column.width - 1.5 : x + 1.5;
+        doc.text(fit(doc, values[column.key], width), textX, y + ROW_HEIGHT * 0.7, column.align === 'right' ? { align: 'right' } : {});
+        x += column.width;
+    });
+    setColor(doc, 'setDrawColor', COLORS.rule);
+    doc.setLineWidth(0.15);
+    doc.line(PAGE.margin, y + ROW_HEIGHT, PAGE.width - PAGE.margin, y + ROW_HEIGHT);
+    return y + ROW_HEIGHT;
+}
+
 /**
  * Génère et télécharge la fiche câbles (un ou plusieurs onglets).
  *
@@ -143,6 +192,7 @@ export function generateCablesPdf({ header, tables, quantities, filename }) {
         .filter((section) => section.rows.length);
     const visibleAccessories = (table) => table.accessories.filter((item) => quantityOf(item.id) > 0);
     const visibleFreeLines = (table) => (table.freeLines ?? []).filter((line) => line.quantity > 0 && line.name?.trim());
+    const visibleGels = (table) => (table.gels ?? []).filter((gel) => gel.quantity > 0);
     // Colonnes du tableau : seulement les longueurs qui ont une quantité dans les lignes affichées.
     const usedLengths = (table, sections) => {
         const used = new Set();
@@ -162,7 +212,8 @@ export function generateCablesPdf({ header, tables, quantities, filename }) {
         const sections = visibleSections(table);
         const accessories = visibleAccessories(table);
         const freeLines = visibleFreeLines(table);
-        if (!sections.length && !accessories.length && !freeLines.length) {
+        const gels = visibleGels(table);
+        if (!sections.length && !accessories.length && !freeLines.length && !gels.length) {
             return;
         }
         if (pageCount > 0) {
@@ -189,6 +240,28 @@ export function generateCablesPdf({ header, tables, quantities, filename }) {
                     drawCable(doc, y, row, lengths, cellWidth, quantities);
                     y += ROW_HEIGHT;
                 });
+            });
+        }
+
+        // Gélatines : tableau groupé par fabricant et gamme.
+        if (gels.length) {
+            y = drawGelColumnTitles(doc, y);
+            let currentGroup = null;
+            gels.forEach((gel) => {
+                const group = [gel.manufacturer, gel.range].filter(Boolean).join(' · ');
+                if (group !== currentGroup) {
+                    currentGroup = group;
+                    if (y + ROW_HEIGHT * 2 > bottom) {
+                        doc.addPage();
+                        y = drawGelColumnTitles(doc, drawHeader(doc, header, table));
+                    }
+                    y = drawSection(doc, y, group);
+                }
+                if (y + ROW_HEIGHT > bottom) {
+                    doc.addPage();
+                    y = drawGelColumnTitles(doc, drawHeader(doc, header, table));
+                }
+                y = drawGelRow(doc, y, gel);
             });
         }
 
@@ -236,9 +309,11 @@ export function generateCablesPdf({ header, tables, quantities, filename }) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
         setColor(doc, 'setTextColor', COLORS.muted);
-        const footerLabel = table.pdfOnly
-            ? `${tableTotal(table, quantities)} articles`
-            : `${tableTotal(table, quantities)} câbles et accessoires`;
+        const footerLabel = table.value === 'gelats'
+            ? `${tableTotal(table, quantities)} gelats`
+            : table.pdfOnly
+                ? `${tableTotal(table, quantities)} articles`
+                : `${tableTotal(table, quantities)} câbles et accessoires`;
         doc.text(footerLabel, PAGE.margin, PAGE.height - PAGE.margin);
         doc.text(pdfSafe(`Magscene Tools · ${new Date().toLocaleDateString('fr-FR')}`), PAGE.width - PAGE.margin, PAGE.height - PAGE.margin, { align: 'right' });
     });

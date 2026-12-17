@@ -69,6 +69,19 @@
                     </p>
                 </a>
 
+                <a href="{{ route('admin.gel-formats.index') }}"
+                    class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 hover:border-orange-400 dark:hover:border-orange-500 transition duration-150 ease-in-out">
+                    <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">
+                        {{ __('Mes listes / Gelats') }}
+                    </div>
+                    <h3 class="text-base font-semibold text-slate-900 dark:text-white">
+                        {{ __('Formats de gélatine') }}
+                    </h3>
+                    <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                        {{ trans_choice(':count format|:count formats', $gelFormatsCount) }}
+                    </p>
+                </a>
+
                 <a href="{{ route('admin.dmx-fixtures.index') }}"
                     class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 hover:border-orange-400 dark:hover:border-orange-500 transition duration-150 ease-in-out">
                     <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500 mb-1">

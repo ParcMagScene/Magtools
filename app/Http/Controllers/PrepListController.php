@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Enums\PrepCableCategory;
 use App\Enums\PrepLineType;
+use App\Models\GelFilter;
+use App\Models\GelFormat;
 use App\Models\PrepFamily;
 use App\Models\PrepFolder;
 use App\Models\PrepItem;
@@ -114,12 +116,24 @@ class PrepListController extends Controller
                 'lineTypes' => PrepLineType::options(),
                 'cableCategories' => PrepCableCategory::options(),
                 'familyOrder' => PrepFamily::orderedNames(),
+                'gelFilters' => GelFilter::active()->get()
+                    ->sort(function (GelFilter $a, GelFilter $b): int {
+                        $manufacturers = ['LEE' => 0, 'Rosco' => 1];
+                        $ranges = ['LEE' => 0, 'Roscolux' => 1, 'e-colour+' => 2];
+                        return ($manufacturers[$a->manufacturer] ?? 9) <=> ($manufacturers[$b->manufacturer] ?? 9)
+                            ?: ($ranges[$a->range] ?? 9) <=> ($ranges[$b->range] ?? 9)
+                            ?: ($a->range <=> $b->range)
+                            ?: strnatcasecmp($a->code, $b->code);
+                    })->map->toEditorArray()->values(),
+                'gelFormats' => GelFormat::active()->ordered()->get()->map->toEditorArray()->values(),
                 'urls' => [
                     'update' => route('prep-lists.update', $prepList),
                     'state' => route('prep-lists.state', $prepList),
                     'lines' => route('prep-lists.lines.store', $prepList),
                     'line' => route('prep-lists.lines.update', [$prepList, '__LINE__']),
                     'clear' => route('prep-lists.lines.clear', $prepList),
+                    'gels' => route('prep-lists.gels.store', $prepList),
+                    'gel' => route('prep-lists.gels.update', [$prepList, '__GEL__']),
                 ],
             ],
         ]);
@@ -190,6 +204,9 @@ class PrepListController extends Controller
 
             $prepList->lines()->get()->each(fn ($line) => $copy->lines()->create(
                 $line->only(['prep_item_id', 'reference', 'name', 'family', 'line_type', 'quantity', 'comment']),
+            ));
+            $prepList->gels()->get()->each(fn ($gel) => $copy->gels()->create(
+                $gel->only(['gel_filter_id', 'gel_format_id', 'manufacturer', 'range', 'code', 'name', 'hex', 'format_label', 'format_note', 'quantity', 'comment', 'position']),
             ));
 
             return $copy;

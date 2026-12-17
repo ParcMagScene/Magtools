@@ -73,6 +73,14 @@ class PrepList extends Model
     }
 
     /**
+     * @return HasMany<PrepListGel, $this>
+     */
+    public function gels(): HasMany
+    {
+        return $this->hasMany(PrepListGel::class)->orderBy('id');
+    }
+
+    /**
      * Signale un changement aux autres postes : leur prochaine synchronisation recharge la liste.
      */
     public function bumpRevision(): void
@@ -91,7 +99,7 @@ class PrepList extends Model
     /**
      * État complet envoyé à l'éditeur (ouverture et synchronisation).
      *
-     * @return array{revision: int, header: array<string, mixed>, lines: list<array<string, mixed>>}
+     * @return array{revision: int, header: array<string, mixed>, lines: list<array<string, mixed>>, gels: list<array<string, mixed>>}
      */
     public function editorState(): array
     {
@@ -99,6 +107,7 @@ class PrepList extends Model
             'revision' => $this->revision,
             'header' => $this->headerArray(),
             'lines' => $this->lines()->with('item')->get()->map->toEditorArray()->values()->all(),
+            'gels' => $this->gels()->with('format')->get()->map->toEditorArray()->values()->all(),
         ];
     }
 }

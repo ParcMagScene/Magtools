@@ -3,6 +3,7 @@
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PrepFolderController;
 use App\Http\Controllers\PrepListController;
+use App\Http\Controllers\PrepListGelController;
 use App\Http\Controllers\PrepListLineController;
 use App\Http\Controllers\Tools\Light\BlocController;
 use App\Http\Controllers\Tools\Light\DmxPatchController;
@@ -38,9 +39,12 @@ Route::prefix('listes')->name('prep-lists.')->whereNumber(['prepList', 'line', '
 
             Route::post('{prepList}/lignes', [PrepListLineController::class, 'store'])->name('lines.store');
             Route::delete('{prepList}/lignes', [PrepListLineController::class, 'clear'])->name('lines.clear');
+            Route::post('{prepList}/gelats', [PrepListGelController::class, 'store'])->name('gels.store');
             Route::scopeBindings()->group(function () {
                 Route::patch('{prepList}/lignes/{line}', [PrepListLineController::class, 'update'])->name('lines.update');
                 Route::delete('{prepList}/lignes/{line}', [PrepListLineController::class, 'destroy'])->name('lines.destroy');
+                Route::patch('{prepList}/gelats/{gel}', [PrepListGelController::class, 'update'])->name('gels.update');
+                Route::delete('{prepList}/gelats/{gel}', [PrepListGelController::class, 'destroy'])->name('gels.destroy');
             });
         });
 

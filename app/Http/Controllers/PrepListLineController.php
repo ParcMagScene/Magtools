@@ -86,6 +86,7 @@ class PrepListLineController extends Controller
     public function clear(PrepList $prepList): JsonResponse
     {
         $prepList->lines()->delete();
+        $prepList->gels()->delete();
         $prepList->bumpRevision();
 
         return response()->json(['revision' => $prepList->revision]);

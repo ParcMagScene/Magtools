@@ -4,6 +4,7 @@
 import { setFamilyOrder } from './catalogue.js';
 import { buildCableTables, cablesForLocmat, formatLength, quantitiesByItem, rowTotal, tableTotal, withFreeLines } from './cables.js';
 import { buildPreparationTsv, downloadFile, exportFilename } from './export.js';
+import { filtersForBrand, nearestByHue, searchGelFilters, sortListGels } from './gels.js';
 import * as storage from './storage.js';
 
 const QUANTITY_SAVE_DELAY_MS = 400;
@@ -53,6 +54,9 @@ function initPrepListEditor() {
 
     const data = JSON.parse(dataElement.textContent);
     const { items, urls } = data;
+    const gelFilters = data.gelFilters ?? [];
+    const gelFormats = data.gelFormats ?? [];
+    const gelManufacturers = [...new Set(gelFilters.map((filter) => filter.manufacturer))];
     // Ordre des familles réglé dans l'admin : il range aussi les lignes du fichier Locmat.
     setFamilyOrder(data.familyOrder);
 
@@ -63,9 +67,21 @@ function initPrepListEditor() {
         revision: data.state.revision,
         header: { ...data.state.header },
         lines: new Map(data.state.lines.map((line) => [line.id, line])),
+        gels: new Map((data.state.gels ?? []).map((gel) => [gel.id, gel])),
         profile: storage.loadProfile(),
         cableTab: null,
         hideEmptyCables: false,
+        gelUi: {
+            manufacturer: gelManufacturers[0] ?? null,
+            range: null,
+            mode: 'nuancier',
+            filterId: null,
+            wheelHue: null,
+            query: '',
+            formatId: gelFormats[0]?.id ?? null,
+            quantity: 1,
+            comment: '',
+        },
     };
 
     // Modifications locales pas encore confirmées par le serveur : elles priment sur la synchro.
@@ -141,9 +157,11 @@ function initPrepListEditor() {
             aria-label="${escapeHtml(item.name)}">`;
     }
 
-    /** Tableaux courants, avec les lignes libres rattachées à l'onglet « Autres ». */
+    /** Tableaux courants : lignes libres dans « Autres », gélatines dans « Gelats ». */
     function currentTables() {
-        return withFreeLines(cableTables, [...state.lines.values()]);
+        const gels = sortListGels([...state.gels.values()]);
+        return withFreeLines(cableTables, [...state.lines.values()])
+            .map((table) => (table.value === 'gelats' ? { ...table, gels } : table));
     }
 
     /** Onglet « Autres » : désignation et quantité saisies librement (lignes libres). */
@@ -169,6 +187,134 @@ function initPrepListEditor() {
         </div>`;
     }
 
+    function gelRanges(manufacturer = state.gelUi.manufacturer) {
+        return [...new Set(gelFilters.filter((filter) => filter.manufacturer === manufacturer).map((filter) => filter.range))];
+    }
+
+    function ensureGelRange() {
+        const ranges = gelRanges();
+        if (!ranges.includes(state.gelUi.range)) {
+            state.gelUi.range = ranges.length > 1 ? ranges[0] : (ranges[0] ?? null);
+        }
+    }
+
+    function gelSwatch(filter, classes = 'h-5 w-5') {
+        return `<span class="inline-block shrink-0 rounded border border-slate-300 dark:border-slate-600 ${classes}" style="background-color:${escapeHtml(filter.hex)}"></span>`;
+    }
+
+    function gelPickButton(filter, selected) {
+        return `<button type="button" data-gel-pick="${filter.id}" class="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs transition ${selected ? 'border-orange-500 bg-orange-50 dark:bg-orange-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-orange-400'}">
+            ${gelSwatch(filter)}
+            <span class="min-w-0"><span class="block font-mono font-semibold text-slate-900 dark:text-white">${escapeHtml(filter.code)}</span><span class="block truncate text-slate-500 dark:text-slate-400">${escapeHtml(filter.name)}</span></span>
+        </button>`;
+    }
+
+    function gelNumberResults(filters) {
+        const query = state.gelUi.query.trim();
+        if (!query) {
+            return '<p class="text-sm text-slate-500 dark:text-slate-400">Tape un numéro ou un nom de couleur (ex. 106, R02, bleu).</p>';
+        }
+        const matches = searchGelFilters(filters, query);
+        if (!matches.length) {
+            return '<p class="text-sm text-slate-500 dark:text-slate-400">Aucune couleur trouvée.</p>';
+        }
+        return `<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-64 overflow-auto" data-role="gel-number-results">${matches.map((filter) => gelPickButton(filter, filter.id === state.gelUi.filterId)).join('')}</div>`;
+    }
+
+    /** Onglet « Gelats » : choix fabricant, nuancier / roue / numéro, format, quantité, liste. */
+    function renderGels(table) {
+        ensureGelRange();
+        const ui = state.gelUi;
+        const ranges = gelRanges();
+        const visible = filtersForBrand(gelFilters, ui.manufacturer, ui.range);
+        const selected = visible.find((filter) => filter.id === ui.filterId) ?? null;
+        const pickerInput = 'py-2 px-3 rounded-xl border-slate-300 dark:border-slate-600 dark:bg-slate-900 dark:text-white text-sm focus:border-orange-500 focus:ring-orange-500';
+        const modeButton = (mode, label) => `<button type="button" data-gel-mode="${mode}" data-selected="${ui.mode === mode}" class="rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-500 dark:text-slate-400 data-[selected=true]:bg-white data-[selected=true]:text-slate-900 data-[selected=true]:shadow-sm dark:data-[selected=true]:bg-slate-700 dark:data-[selected=true]:text-white">${label}</button>`;
+
+        let picker;
+        if (ui.mode === 'roue') {
+            const hue = ui.wheelHue;
+            const nearest = hue === null ? [] : nearestByHue(visible, hue, 24);
+            const marker = hue === null ? '' : `<span class="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow" style="left:${(50 + 43 * Math.sin(hue * Math.PI / 180)).toFixed(2)}%;top:${(50 - 43 * Math.cos(hue * Math.PI / 180)).toFixed(2)}%;background:#0f172a"></span>`;
+            picker = `<div class="flex flex-col sm:flex-row gap-4">
+                <div class="relative shrink-0 mx-auto h-56 w-56 sm:mx-0">
+                    <button type="button" data-gel-wheel class="block h-full w-full rounded-full ring-1 ring-slate-300 dark:ring-slate-600 cursor-crosshair" style="background: conic-gradient(from 0deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)" aria-label="Roue de couleur"></button>
+                    ${marker}
+                </div>
+                <div class="flex-1 min-w-0 space-y-2">
+                    <p class="text-xs text-slate-500 dark:text-slate-400">${hue === null ? 'Clique une teinte sur la roue pour voir les couleurs proches.' : 'Couleurs les plus proches de la teinte choisie :'}</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-auto">${nearest.map((filter) => gelPickButton(filter, filter.id === ui.filterId)).join('')}</div>
+                </div>
+            </div>`;
+        } else if (ui.mode === 'numero') {
+            picker = `<div class="space-y-2">
+                <input type="text" data-gel-query value="${escapeHtml(ui.query)}" maxlength="60" autocomplete="off" placeholder="Numéro ou nom de couleur (ex. 106, R02, bleu)" class="${pickerInput} w-full" aria-label="Rechercher une gélatine">
+                <div data-role="gel-number-wrapper">${gelNumberResults(visible)}</div>
+            </div>`;
+        } else {
+            picker = `<div class="space-y-2">
+                <p class="text-xs text-slate-500 dark:text-slate-400">${visible.length} couleur${visible.length > 1 ? 's' : ''} · clique une pastille pour la choisir.</p>
+                <div class="grid grid-cols-5 sm:grid-cols-8 gap-1.5 max-h-72 overflow-auto p-1" data-role="gel-nuancier">${visible.map((filter) => `<button type="button" data-gel-pick="${filter.id}" title="${escapeHtml(`${filter.code} · ${filter.name}`)}" class="aspect-square rounded-lg border ${filter.id === ui.filterId ? 'border-orange-500 ring-2 ring-orange-500 ring-offset-1 dark:ring-offset-slate-800' : 'border-slate-300 dark:border-slate-600 hover:ring-1 hover:ring-orange-400'}" style="background-color:${escapeHtml(filter.hex)}" aria-label="${escapeHtml(`${filter.code} ${filter.name}`)}"></button>`).join('')}</div>
+            </div>`;
+        }
+
+        const fiche = selected
+            ? `<div class="flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+                ${gelSwatch(selected, 'h-14 w-14 rounded-xl')}
+                <div class="min-w-0">
+                    <div class="font-semibold text-slate-900 dark:text-white">${escapeHtml(selected.code)} · ${escapeHtml(selected.name)}</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml([selected.manufacturer, selected.range, selected.hex, selected.transmission !== null ? `transmission ${selected.transmission} %` : null].filter(Boolean).join(' · '))}</div>
+                    ${selected.description ? `<p class="mt-1 text-xs text-slate-600 dark:text-slate-300">${escapeHtml(selected.description)}</p>` : ''}
+                </div>
+            </div>`
+            : '<p class="rounded-xl border border-dashed border-slate-300 dark:border-slate-600 px-3 py-2 text-sm text-slate-500 dark:text-slate-400">Choisis une couleur dans le nuancier, sur la roue ou par son numéro.</p>';
+
+        const formatOptions = gelFormats.map((format) => `<option value="${format.id}" ${format.id === ui.formatId ? 'selected' : ''}>${escapeHtml(format.label)}${format.size ? ` (${escapeHtml(format.size)})` : ''}</option>`).join('');
+        const addForm = `<form data-role="gel-add-form" class="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_5.5rem_minmax(0,1fr)_auto] gap-2">
+            <select data-gel-draft-format class="${pickerInput} w-full" aria-label="Format">${formatOptions}</select>
+            <input type="number" data-gel-draft-quantity min="1" max="${MAX_QUANTITY}" value="${ui.quantity}" class="${pickerInput} w-full text-center font-bold tabular-nums" aria-label="Quantité">
+            <input type="text" data-gel-draft-comment value="${escapeHtml(ui.comment)}" maxlength="120" placeholder="Commentaire" class="${pickerInput} w-full" aria-label="Commentaire">
+            <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-orange-500 text-white hover:bg-orange-600 disabled:opacity-40" ${selected ? '' : 'disabled'}>Ajouter</button>
+        </form>`;
+
+        const gels = table.gels ?? [];
+        const gelRows = gels.map((gel) => {
+            const formatOptionsForGel = gelFormats.map((format) => `<option value="${format.id}" ${format.id === gel.formatId ? 'selected' : ''}>${escapeHtml(format.label)}</option>`).join('');
+            return `<div data-gel-row class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2">
+                ${gelSwatch(gel, 'h-6 w-6')}
+                <span class="min-w-[9rem] flex-1"><span class="block text-sm font-semibold text-slate-900 dark:text-white">${escapeHtml(gel.code)} · ${escapeHtml(gel.name)}</span><span class="block text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml([gel.manufacturer, gel.range].filter(Boolean).join(' · '))}</span></span>
+                <select data-gel-format="${gel.id}" class="${pickerInput} text-xs py-1.5" aria-label="Format">${formatOptionsForGel}</select>
+                <input type="number" data-gel-quantity="${gel.id}" min="1" max="${MAX_QUANTITY}" value="${gel.quantity}" class="${pickerInput} w-16 py-1.5 text-center font-bold tabular-nums" aria-label="Quantité">
+                <input type="text" data-gel-comment="${gel.id}" value="${escapeHtml(gel.comment ?? '')}" maxlength="120" placeholder="Commentaire" class="${pickerInput} w-36 py-1.5 text-xs" aria-label="Commentaire">
+                <button type="button" data-gel-remove="${gel.id}" class="px-2 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300">Retirer</button>
+            </div>`;
+        }).join('');
+        const listTotal = gels.reduce((sum, gel) => sum + (Number(gel.quantity) || 0), 0);
+
+        return `<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 space-y-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Fabricant</span>
+                    ${gelManufacturers.map((manufacturer) => `<button type="button" data-gel-manufacturer="${escapeHtml(manufacturer)}" data-selected="${manufacturer === ui.manufacturer}" class="rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 data-[selected=true]:bg-orange-500 data-[selected=true]:text-white border border-slate-200 dark:border-slate-700">${escapeHtml(manufacturer)}</button>`).join('')}
+                </div>
+                ${ranges.length > 1 ? `<div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Gamme</span>
+                    ${ranges.map((range) => `<button type="button" data-gel-range="${escapeHtml(range)}` + `" data-selected="${range === ui.range}" class="rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 data-[selected=true]:bg-white data-[selected=true]:text-slate-900 data-[selected=true]:shadow-sm dark:data-[selected=true]:bg-slate-700 dark:data-[selected=true]:text-white border border-slate-200 dark:border-slate-700">${escapeHtml(range)}</button>`).join('')}
+                </div>` : ''}
+                <div class="flex flex-wrap gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60 p-1 w-fit max-w-full">
+                    ${modeButton('nuancier', 'Nuancier')}${modeButton('roue', 'Roue de couleur')}${modeButton('numero', 'N°')}
+                </div>
+                ${picker}
+                ${fiche}
+                ${addForm}
+            </div>
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 space-y-3">
+                <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Gélatines de la liste${gels.length ? ` · ${listTotal}` : ''}</h4>
+                ${gels.length ? `<div class="space-y-2">${gelRows}</div>` : '<p class="text-sm text-slate-500 dark:text-slate-400">Aucune gélatine pour l\'instant : choisis une couleur et un format, puis clique sur Ajouter.</p>'}
+            </div>
+        </div>`;
+    }
+
     function renderCables() {
         const tables = currentTables();
         const quantities = quantitiesByItem([...state.lines.values()]);
@@ -181,6 +327,11 @@ function initPrepListEditor() {
 
         if (table.value === 'autres') {
             cableTablesContainer.innerHTML = renderAutres(table);
+            return;
+        }
+
+        if (table.value === 'gelats') {
+            cableTablesContainer.innerHTML = renderGels(table);
             return;
         }
 
@@ -400,6 +551,203 @@ function initPrepListEditor() {
         renderCables();
     });
 
+    // ---------------------------------------------------------------- Gélatines
+
+    function activeGelFilters() {
+        ensureGelRange();
+        return filtersForBrand(gelFilters, state.gelUi.manufacturer, state.gelUi.range);
+    }
+
+    cableTablesContainer.addEventListener('click', async (event) => {
+        const manufacturer = event.target.closest('[data-gel-manufacturer]');
+        if (manufacturer) {
+            state.gelUi.manufacturer = manufacturer.dataset.gelManufacturer;
+            state.gelUi.range = null;
+            state.gelUi.filterId = null;
+            state.gelUi.wheelHue = null;
+            ensureGelRange();
+            renderCables();
+            return;
+        }
+
+        const range = event.target.closest('[data-gel-range]');
+        if (range) {
+            state.gelUi.range = range.dataset.gelRange;
+            state.gelUi.filterId = null;
+            state.gelUi.wheelHue = null;
+            renderCables();
+            return;
+        }
+
+        const mode = event.target.closest('[data-gel-mode]');
+        if (mode) {
+            state.gelUi.mode = mode.dataset.gelMode;
+            renderCables();
+            return;
+        }
+
+        const wheel = event.target.closest('[data-gel-wheel]');
+        if (wheel) {
+            const rect = wheel.getBoundingClientRect();
+            const dx = event.clientX - (rect.left + rect.width / 2);
+            const dy = event.clientY - (rect.top + rect.height / 2);
+            state.gelUi.wheelHue = Math.round((Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360);
+            renderCables();
+            return;
+        }
+
+        const pick = event.target.closest('[data-gel-pick]');
+        if (pick) {
+            state.gelUi.filterId = Number(pick.dataset.gelPick);
+            renderCables();
+            return;
+        }
+
+        const remove = event.target.closest('[data-gel-remove]');
+        if (remove) {
+            const id = Number(remove.dataset.gelRemove);
+            if (!window.confirm('Retirer cette gélatine ?')) {
+                return;
+            }
+            state.gels.delete(id);
+            render();
+            try {
+                await request(`remove-gel:${id}`, urls.gel.replace('__GEL__', id), 'DELETE');
+            } catch {
+                state.revision = -1;
+                refreshStatus();
+            }
+        }
+    });
+
+    cableTablesContainer.addEventListener('input', (event) => {
+        const query = event.target.closest('[data-gel-query]');
+        if (query) {
+            state.gelUi.query = query.value;
+            const wrapper = cableTablesContainer.querySelector('[data-role="gel-number-wrapper"]');
+            if (wrapper) {
+                wrapper.innerHTML = gelNumberResults(activeGelFilters());
+            }
+            return;
+        }
+
+        const draftQuantity = event.target.closest('[data-gel-draft-quantity]');
+        if (draftQuantity) {
+            state.gelUi.quantity = draftQuantity.value;
+            return;
+        }
+
+        const draftComment = event.target.closest('[data-gel-draft-comment]');
+        if (draftComment) {
+            state.gelUi.comment = draftComment.value;
+        }
+    });
+
+    cableTablesContainer.addEventListener('change', async (event) => {
+        const draftFormat = event.target.closest('[data-gel-draft-format]');
+        if (draftFormat) {
+            state.gelUi.formatId = Number(draftFormat.value);
+            return;
+        }
+
+        const formatSelect = event.target.closest('[data-gel-format]');
+        if (formatSelect) {
+            const id = Number(formatSelect.dataset.gelFormat);
+            const gel = state.gels.get(id);
+            if (!gel) {
+                return;
+            }
+            const gelFormatId = Number(formatSelect.value);
+            try {
+                const response = await request(`gel:${id}:format`, urls.gel.replace('__GEL__', id), 'PATCH', { gel_format_id: gelFormatId });
+                state.gels.set(id, response.gel);
+                render();
+            } catch {
+                state.revision = -1;
+                refreshStatus();
+            }
+            return;
+        }
+
+        const quantityInput = event.target.closest('[data-gel-quantity]');
+        if (quantityInput) {
+            const id = Number(quantityInput.dataset.gelQuantity);
+            const gel = state.gels.get(id);
+            if (!gel) {
+                return;
+            }
+            const quantity = Math.min(MAX_QUANTITY, Math.max(1, Math.round(Number(quantityInput.value) || 1)));
+            quantityInput.value = quantity;
+            if (quantity === gel.quantity) {
+                return;
+            }
+            gel.quantity = quantity;
+            try {
+                const response = await request(`gel:${id}:quantity`, urls.gel.replace('__GEL__', id), 'PATCH', { quantity });
+                state.gels.set(id, response.gel);
+                render();
+            } catch {
+                state.revision = -1;
+                refreshStatus();
+            }
+            return;
+        }
+
+        const commentInput = event.target.closest('[data-gel-comment]');
+        if (commentInput) {
+            const id = Number(commentInput.dataset.gelComment);
+            const gel = state.gels.get(id);
+            if (!gel) {
+                return;
+            }
+            const comment = commentInput.value.trim();
+            if ((gel.comment ?? '') === comment) {
+                return;
+            }
+            gel.comment = comment;
+            try {
+                const response = await request(`gel:${id}:comment`, urls.gel.replace('__GEL__', id), 'PATCH', { comment: comment || null });
+                state.gels.set(id, response.gel);
+                render();
+            } catch {
+                state.revision = -1;
+                refreshStatus();
+            }
+        }
+    });
+
+    cableTablesContainer.addEventListener('submit', async (event) => {
+        const form = event.target.closest('[data-role="gel-add-form"]');
+        if (!form) {
+            return;
+        }
+        event.preventDefault();
+        if (!state.gelUi.filterId || !state.gelUi.formatId) {
+            return;
+        }
+        const quantity = Math.min(MAX_QUANTITY, Math.max(1, Math.round(Number(state.gelUi.quantity) || 1)));
+        const comment = String(state.gelUi.comment ?? '').trim();
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        try {
+            const response = await request(`add-gel:${Date.now()}`, urls.gels, 'POST', {
+                gel_filter_id: state.gelUi.filterId,
+                gel_format_id: state.gelUi.formatId,
+                quantity,
+                comment: comment || null,
+            });
+            state.gels.set(response.gel.id, response.gel);
+            state.gelUi.comment = '';
+            state.gelUi.quantity = 1;
+            render();
+        } catch {
+            state.revision = -1;
+            refreshStatus();
+        } finally {
+            button.disabled = false;
+        }
+    });
+
     function render() {
         renderExports();
         // Pendant une saisie dans les tableaux, on attend la fin de l'enregistrement pour redessiner.
@@ -464,6 +812,7 @@ function initPrepListEditor() {
         });
 
         state.lines = new Map(remote.lines.map((line) => [line.id, line]));
+        state.gels = new Map((remote.gels ?? []).map((gel) => [gel.id, gel]));
         render();
     }
 
@@ -535,8 +884,9 @@ function initPrepListEditor() {
             // Fichier à importer dans Locmat : type de ligne, code article, quantité (tabulations).
             downloadFile(buildPreparationTsv(cableLines()), `${filename}.csv`, 'text/csv;charset=utf-8');
         } else if (action === 'clear-lines') {
-            if (state.lines.size && window.confirm('Retirer toutes les lignes de cette liste ? Elles disparaîtront pour tout le monde.')) {
+            if ((state.lines.size || state.gels.size) && window.confirm('Retirer toutes les lignes et gélatines de cette liste ? Elles disparaîtront pour tout le monde.')) {
                 state.lines.clear();
+                state.gels.clear();
                 render();
                 try {
                     await request('clear', urls.clear, 'DELETE');

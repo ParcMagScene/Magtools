@@ -87,6 +87,9 @@ export function tableTotal(table, quantities) {
     (table.freeLines ?? []).forEach((line) => {
         total += Number(line.quantity) || 0;
     });
+    (table.gels ?? []).forEach((gel) => {
+        total += Number(gel.quantity) || 0;
+    });
     return total;
 }
 
