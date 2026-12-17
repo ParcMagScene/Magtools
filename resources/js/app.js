@@ -1,4 +1,5 @@
 import Alpine from 'alpinejs';
+import { initDatePickers } from './tools/prep-lists/date-picker.js';
 
 /**
  * Interrupteur de l'admin (Visible, Dispo…) : bascule tout de suite, sans recharger la page
@@ -76,6 +77,12 @@ Alpine.data('adminDelete', (question) => ({
 window.Alpine = Alpine;
 
 Alpine.start();
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => initDatePickers());
+} else {
+    initDatePickers();
+}
 
 // Formulaires marqués data-keep-scroll : après l'envoi, la page revient là où on était
 // au lieu de remonter tout en haut.

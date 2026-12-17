@@ -34,6 +34,7 @@ class PrepItemController extends Controller
         ];
 
         $items = PrepItem::query()
+            ->withoutConso()
             ->when($filters['q'] !== '', fn (Builder $query) => $query->search($filters['q']))
             ->when($filters['family'] !== '', fn (Builder $query) => $query->where('family', $filters['family']))
             ->when($filters['visibility'] === 'visibles', fn (Builder $query) => $query->where('hidden', false))
@@ -47,14 +48,14 @@ class PrepItemController extends Controller
         return view('admin.prep-items.index', [
             'items' => $items,
             'filters' => $filters,
-            'families' => PrepItem::whereNotNull('family')->distinct()->orderBy('family')->pluck('family'),
+            'families' => PrepItem::withoutConso()->whereNotNull('family')->distinct()->orderBy('family')->pluck('family'),
             'tree' => $this->tree(),
             'stats' => [
-                'total' => PrepItem::count(),
-                'hidden' => PrepItem::where('hidden', true)->count(),
-                'unavailable' => PrepItem::where('unavailable', true)->count(),
-                'families' => PrepItem::whereNotNull('family')->distinct()->count('family'),
-                'unclassified' => PrepItem::unclassified()->count(),
+                'total' => PrepItem::withoutConso()->count(),
+                'hidden' => PrepItem::withoutConso()->where('hidden', true)->count(),
+                'unavailable' => PrepItem::withoutConso()->where('unavailable', true)->count(),
+                'families' => PrepItem::withoutConso()->whereNotNull('family')->distinct()->count('family'),
+                'unclassified' => PrepItem::withoutConso()->unclassified()->count(),
             ],
         ]);
     }
@@ -64,7 +65,7 @@ class PrepItemController extends Controller
         return view('admin.prep-items.create', [
             'item' => new PrepItem,
             ...$this->suggestions(),
-            'cableCategories' => PrepCableCategory::classifiableCases(),
+            'cableCategories' => PrepCableCategory::cableCases(),
         ]);
     }
 
@@ -78,15 +79,18 @@ class PrepItemController extends Controller
 
     public function edit(PrepItem $prepItem): View
     {
+        $this->ensureNotConso($prepItem);
+
         return view('admin.prep-items.edit', [
             'item' => $prepItem,
             ...$this->suggestions(),
-            'cableCategories' => PrepCableCategory::classifiableCases(),
+            'cableCategories' => PrepCableCategory::cableCases(),
         ]);
     }
 
     public function update(PrepItemRequest $request, PrepItem $prepItem): RedirectResponse
     {
+        $this->ensureNotConso($prepItem);
         $prepItem->update($request->itemData());
 
         return redirect()->route('admin.prep-items.index', ['q' => $prepItem->reference])
@@ -99,6 +103,7 @@ class PrepItemController extends Controller
      */
     public function destroy(PrepItem $prepItem): RedirectResponse
     {
+        $this->ensureNotConso($prepItem);
         $prepItem->delete();
 
         return redirect()->route('admin.prep-items.index')->with('status', __('Référence :reference supprimée.', ['reference' => $prepItem->reference]));
@@ -106,6 +111,7 @@ class PrepItemController extends Controller
 
     public function toggleHidden(Request $request, PrepItem $prepItem): RedirectResponse|JsonResponse
     {
+        $this->ensureNotConso($prepItem);
         $prepItem->update(['hidden' => ! $prepItem->hidden]);
 
         // Interrupteur de la page : on répond sans recharger (« on » = visible).
@@ -123,6 +129,7 @@ class PrepItemController extends Controller
      */
     public function toggleUnavailable(Request $request, PrepItem $prepItem): RedirectResponse|JsonResponse
     {
+        $this->ensureNotConso($prepItem);
         $prepItem->update(['unavailable' => ! $prepItem->unavailable]);
 
         if ($request->expectsJson()) {
@@ -142,12 +149,13 @@ class PrepItemController extends Controller
         $category = (string) $request->query('onglet', '');
         $toCheck = $request->boolean('a_verifier');
         $tab = PrepCableCategory::tryFrom($category);
-        if ($tab && ! $tab->isClassifiable()) {
+        if ($tab && ! in_array($tab, PrepCableCategory::cableCases(), true)) {
             $tab = null;
             $category = '';
         }
 
         $items = PrepItem::query()
+            ->withoutConso()
             ->where(fn (Builder $query) => $query->whereNotNull('cable_category')->orWhere(fn (Builder $candidates) => $candidates->cableCandidates()))
             ->when($category === 'aucun', fn (Builder $query) => $query->whereNull('cable_category'))
             ->when($tab, fn (Builder $query, PrepCableCategory $tab) => $query->where('cable_category', $tab))
@@ -158,22 +166,23 @@ class PrepItemController extends Controller
 
         return view('admin.prep-items.cables', [
             'items' => $items,
-            'categories' => PrepCableCategory::classifiableCases(),
+            'categories' => PrepCableCategory::cableCases(),
             'filters' => ['category' => $category, 'toCheck' => $toCheck],
             'stats' => [
-                'classified' => PrepItem::whereNotNull('cable_category')->count(),
-                'toCheck' => PrepItem::whereNotNull('cable_category')->where('cable_checked', false)->count(),
-                'unclassified' => PrepItem::cableCandidates()->whereNull('cable_category')->count(),
-                'visible' => PrepItem::whereNotNull('cable_category')->where('hidden', false)->count(),
+                'classified' => PrepItem::withoutConso()->whereNotNull('cable_category')->count(),
+                'toCheck' => PrepItem::withoutConso()->whereNotNull('cable_category')->where('cable_checked', false)->count(),
+                'unclassified' => PrepItem::withoutConso()->cableCandidates()->whereNull('cable_category')->count(),
+                'visible' => PrepItem::withoutConso()->whereNotNull('cable_category')->where('hidden', false)->count(),
             ],
-            'sections' => PrepItem::whereNotNull('cable_section')->distinct()->orderBy('cable_section')->pluck('cable_section'),
+            'sections' => PrepItem::withoutConso()->whereNotNull('cable_section')->distinct()->orderBy('cable_section')->pluck('cable_section'),
         ]);
     }
 
     public function updateCable(Request $request, PrepItem $prepItem): RedirectResponse
     {
+        $this->ensureNotConso($prepItem);
         $validated = $request->validate([
-            'cable_category' => ['nullable', Rule::enum(PrepCableCategory::class)->except(PrepCableCategory::Other)],
+            'cable_category' => ['nullable', Rule::enum(PrepCableCategory::class)->except([PrepCableCategory::Other, PrepCableCategory::Consumables])],
             'cable_section' => ['nullable', 'string', 'max:120'],
             'cable_row' => ['nullable', 'required_with:cable_category', 'string', 'max:160'],
             'cable_length_m' => ['nullable', 'numeric', 'min:0.1', 'max:1000'],
@@ -197,12 +206,12 @@ class PrepItemController extends Controller
     public function cablesVisibility(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'onglet' => ['nullable', Rule::enum(PrepCableCategory::class)->except(PrepCableCategory::Other)],
+            'onglet' => ['nullable', Rule::enum(PrepCableCategory::class)->except([PrepCableCategory::Other, PrepCableCategory::Consumables])],
             'hidden' => ['required', 'boolean'],
         ]);
 
         $hidden = (bool) $validated['hidden'];
-        $count = PrepItem::whereNotNull('cable_category')
+        $count = PrepItem::withoutConso()->whereNotNull('cable_category')
             ->when($validated['onglet'] ?? null, fn (Builder $query, string $tab) => $query->where('cable_category', $tab))
             ->update(['hidden' => $hidden]);
 
@@ -338,7 +347,7 @@ class PrepItemController extends Controller
     {
         $levels = array_slice(PrepItem::TREE_LEVELS, 0, array_search($node['level'], PrepItem::TREE_LEVELS, true) + 1);
 
-        return PrepItem::query()->where(function (Builder $query) use ($levels, $node): void {
+        return PrepItem::query()->withoutConso()->where(function (Builder $query) use ($levels, $node): void {
             foreach ($levels as $level) {
                 $query->where($level, $node[$level]);
             }
@@ -353,6 +362,7 @@ class PrepItemController extends Controller
     private function tree(): Collection
     {
         $rows = PrepItem::query()
+            ->withoutConso()
             ->whereNotNull('family')
             ->select('family', 'category', 'kind', DB::raw('count(*) as total'), DB::raw('sum(case when hidden then 1 else 0 end) as hidden_total'))
             ->groupBy('family', 'category', 'kind')
@@ -409,9 +419,17 @@ class PrepItemController extends Controller
     private function suggestions(): array
     {
         return [
-            'families' => PrepItem::whereNotNull('family')->distinct()->orderBy('family')->pluck('family'),
-            'categories' => PrepItem::whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
-            'kinds' => PrepItem::whereNotNull('kind')->distinct()->orderBy('kind')->pluck('kind'),
+            'families' => PrepItem::withoutConso()->whereNotNull('family')->distinct()->orderBy('family')->pluck('family'),
+            'categories' => PrepItem::withoutConso()->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
+            'kinds' => PrepItem::withoutConso()->whereNotNull('kind')->distinct()->orderBy('kind')->pluck('kind'),
         ];
+    }
+
+    /**
+     * Les références Conso se gèrent uniquement dans la page admin Conso.
+     */
+    private function ensureNotConso(PrepItem $prepItem): void
+    {
+        abort_if($prepItem->cable_category === PrepCableCategory::Consumables, 404);
     }
 }

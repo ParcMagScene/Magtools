@@ -56,6 +56,16 @@ enum PrepCableCategory: string
     }
 
     /**
+     * Onglets gérés dans le tableau des câbles (Conso a sa propre page admin).
+     *
+     * @return list<self>
+     */
+    public static function cableCases(): array
+    {
+        return array_values(array_filter(self::classifiableCases(), fn (self $category): bool => $category !== self::Consumables));
+    }
+
+    /**
      * Onglet proposé d'après la famille MagPrep de la référence.
      */
     public static function fromFamily(?string $family): ?self

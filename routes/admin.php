@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\ConsoController;
 use App\Http\Controllers\Admin\DmxFixtureController;
 use App\Http\Controllers\Admin\FixtureCategoryController;
 use App\Http\Controllers\Admin\FixtureController;
@@ -34,6 +35,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::delete('dmx-fixtures/{dmx_fixture}/conso', [DmxFixtureController::class, 'rejectPower'])->name('dmx-fixtures.reject-power');
 
         Route::resource('gel-formats', GelFormatController::class)->except(['show', 'create', 'edit']);
+
+        Route::get('conso', [ConsoController::class, 'index'])->name('conso.index');
+        Route::post('conso/types', [ConsoController::class, 'storeType'])->name('conso.types.store');
+        Route::patch('conso/types/{type}', [ConsoController::class, 'updateType'])->name('conso.types.update');
+        Route::delete('conso/types/{type}', [ConsoController::class, 'destroyType'])->name('conso.types.destroy');
+        Route::post('conso/references', [ConsoController::class, 'storeReference'])->name('conso.references.store');
+        Route::patch('conso/references/{item}', [ConsoController::class, 'updateReference'])->name('conso.references.update');
+        Route::delete('conso/references/{item}', [ConsoController::class, 'destroyReference'])->name('conso.references.destroy');
 
         Route::post('prep-items/import', [PrepItemController::class, 'import'])->name('prep-items.import');
         Route::post('prep-items/branche/renommer', [PrepItemController::class, 'renameNode'])->name('prep-items.rename-node');

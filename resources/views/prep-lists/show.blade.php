@@ -29,7 +29,12 @@
                     </div>
                     <div>
                         <label for="header-dates" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ __('Dates') }}</label>
-                        <input type="text" id="header-dates" data-header-field="dates" value="{{ $prepList->dates }}" maxlength="60" placeholder="{{ __('12-14/06/2026') }}" autocomplete="off" class="{{ $inputClass }}">
+                        <div class="relative" data-date-picker-wrap>
+                            <input type="text" id="header-dates" data-header-field="dates" value="{{ $prepList->dates }}" maxlength="60" placeholder="{{ __('12-14/06/2026') }}" autocomplete="off" data-date-picker class="{{ $inputClass }} pr-9">
+                            <button type="button" data-date-picker-toggle aria-label="{{ __('Choisir les dates dans le calendrier') }}" aria-haspopup="dialog" aria-expanded="false" class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-orange-600 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-orange-400">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+                            </button>
+                        </div>
                     </div>
                     <div>
                         <label for="header-venue" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ __('Lieu') }}</label>

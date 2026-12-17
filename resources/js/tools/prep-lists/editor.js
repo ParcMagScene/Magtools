@@ -56,6 +56,7 @@ function initPrepListEditor() {
     const { items, urls } = data;
     const gelFilters = data.gelFilters ?? [];
     const gelFormats = data.gelFormats ?? [];
+    const consoTypes = data.consoTypes ?? [];
     const gelManufacturers = [...new Set(gelFilters.map((filter) => filter.manufacturer))];
     // Ordre des familles réglé dans l'admin : il range aussi les lignes du fichier Locmat.
     setFamilyOrder(data.familyOrder);
@@ -161,7 +162,43 @@ function initPrepListEditor() {
     function currentTables() {
         const gels = sortListGels([...state.gels.values()]);
         return withFreeLines(cableTables, [...state.lines.values()])
-            .map((table) => (table.value === 'gelats' ? { ...table, gels } : table));
+            .map((table) => {
+                if (table.value === 'gelats') {
+                    return { ...table, gels };
+                }
+                if (table.value === 'conso') {
+                    return { ...table, consoTypes };
+                }
+                return table;
+            });
+    }
+
+    /** Onglet « Conso » : références rangées par type, avec une case de quantité par référence. */
+    function renderConso(table, quantities) {
+        const items = table.accessories.filter((item) => !state.hideEmptyCables || quantities.get(item.id));
+        if (!items.length) {
+            return `<p class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">${state.hideEmptyCables ? 'Aucune ligne remplie.' : 'Aucune référence Conso pour l\'instant.'}</p>`;
+        }
+        const order = new Map(consoTypes.map((type, index) => [type.name, index]));
+        const groups = new Map();
+        items.forEach((item) => {
+            const name = item.cable.section || 'Conso';
+            if (!groups.has(name)) {
+                groups.set(name, []);
+            }
+            groups.get(name).push(item);
+        });
+        const sortedGroups = [...groups.entries()].sort(([a], [b]) => (order.get(a) ?? 9999) - (order.get(b) ?? 9999) || a.localeCompare(b, 'fr'));
+
+        return `<div class="space-y-4">${sortedGroups.map(([name, groupItems]) => `<div class="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+            <div class="bg-slate-50 dark:bg-slate-900/60 px-4 py-2 text-xs font-bold uppercase tracking-wide text-orange-600 dark:text-orange-400">${escapeHtml(name)}</div>
+            <div class="divide-y divide-slate-100 dark:divide-slate-700/60">
+                ${groupItems.sort((a, b) => (a.cable.row || a.name).localeCompare(b.cable.row || b.name, 'fr', { numeric: true })).map((item) => `<div class="flex items-center justify-between gap-3 px-4 py-2">
+                    <span class="min-w-0"><span class="block text-sm text-slate-800 dark:text-slate-100">${escapeHtml(item.cable.row || item.name)}${item.unavailable ? ' <span class="text-xs font-semibold text-amber-600">⚠ indispo</span>' : ''}</span><span class="block font-mono text-[11px] text-slate-400">${escapeHtml(item.reference)}</span></span>
+                    ${cellInput(item, quantities.get(item.id) ?? 0)}
+                </div>`).join('')}
+            </div>
+        </div>`).join('')}</div>`;
     }
 
     /** Onglet « Autres » : désignation et quantité saisies librement (lignes libres). */
@@ -397,6 +434,15 @@ function initPrepListEditor() {
 
         if (table.value === 'autres') {
             cableTablesContainer.innerHTML = renderAutres(table);
+            return;
+        }
+
+        if (table.value === 'conso') {
+            const activeItem = document.activeElement?.dataset?.cableItem;
+            cableTablesContainer.innerHTML = renderConso(table, quantities);
+            if (activeItem) {
+                cableTablesContainer.querySelector(`[data-cable-item="${activeItem}"]`)?.focus();
+            }
             return;
         }
 

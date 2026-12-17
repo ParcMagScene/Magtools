@@ -101,6 +101,18 @@ class PrepItem extends Model
     }
 
     /**
+     * Références hors Conso : celles-ci se gèrent uniquement dans la page admin Conso.
+     *
+     * @param  Builder<PrepItem>  $query
+     */
+    public function scopeWithoutConso(Builder $query): void
+    {
+        $query->where(fn (Builder $inner) => $inner
+            ->whereNull('cable_category')
+            ->orWhere('cable_category', '!=', PrepCableCategory::Consumables->value));
+    }
+
+    /**
      * @param  Builder<PrepItem>  $query
      */
     public function scopeOrdered(Builder $query): void

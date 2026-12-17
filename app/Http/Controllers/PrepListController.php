@@ -6,6 +6,7 @@ use App\Enums\PrepCableCategory;
 use App\Enums\PrepLineType;
 use App\Models\GelFilter;
 use App\Models\GelFormat;
+use App\Models\PrepConsoType;
 use App\Models\PrepFamily;
 use App\Models\PrepFolder;
 use App\Models\PrepItem;
@@ -126,6 +127,7 @@ class PrepListController extends Controller
                             ?: strnatcasecmp($a->code, $b->code);
                     })->map->toEditorArray()->values(),
                 'gelFormats' => GelFormat::active()->ordered()->get()->map->toEditorArray()->values(),
+                'consoTypes' => PrepConsoType::ordered()->get(['id', 'name'])->map(fn (PrepConsoType $type): array => ['id' => $type->id, 'name' => $type->name])->values(),
                 'urls' => [
                     'update' => route('prep-lists.update', $prepList),
                     'state' => route('prep-lists.state', $prepList),
