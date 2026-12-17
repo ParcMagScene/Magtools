@@ -38,6 +38,7 @@ class PrepListGelController extends Controller
             'name' => $filter->name,
             'hex' => $filter->hex,
             'format_label' => $format->label,
+            'format_size' => $format->size,
             'format_note' => $validated['format_note'] ?? null,
             'quantity' => $validated['quantity'],
             'comment' => $validated['comment'] ?? null,
@@ -62,6 +63,7 @@ class PrepListGelController extends Controller
         if (isset($validated['gel_format_id'])) {
             $format = GelFormat::findOrFail($validated['gel_format_id']);
             $validated['format_label'] = $format->label;
+            $validated['format_size'] = $format->size;
         }
 
         $gel->update($validated);

@@ -1,24 +1,41 @@
-// Listes de préparation — fiche câbles PDF : un A4 paysage par onglet (Light, Son…), toujours
-// la même forme. Les lignes vides et les colonnes de longueur non utilisées sont masquées,
-// les cases vides ou à 0 restent blanches ; accessoires sous le tableau. Fond blanc, pensé pour
-// l'impression.
+// Listes de préparation — fiche câbles PDF : A4 portrait, plusieurs catégories par page quand
+// elles tiennent. Chaque catégorie a sa couleur ; les câbles sont groupés par type puis par
+// longueur (3 m, 5 m, 10 m…), sans colonne Total. Les lignes vides sont masquées et les cases
+// sans quantité restent absentes. Fond clair, pensé pour l'impression.
 import { jsPDF } from 'jspdf';
-import { formatLength, rowTotal, tableTotal } from './cables.js';
+import { formatLength, rowTotal } from './cables.js';
 
-const PAGE = { width: 297, height: 210, margin: 10 };
+const PAGE = { width: 210, height: 297, margin: 12 };
 const CONTENT_WIDTH = PAGE.width - PAGE.margin * 2;
-const ROW_HEIGHT = 5.4;
-const LABEL_WIDTH = 62;
-const TOTAL_WIDTH = 14;
+const ROW_HEIGHT = 5.5;
+const QTY_WIDTH = 18;
+const CATEGORY_BAND_HEIGHT = 9;
+const CATEGORY_GAP = 5;
+// Bandeau de catégorie + titres + première section + première ligne.
+const CATEGORY_MIN_SPACE = CATEGORY_BAND_HEIGHT + 4 + ROW_HEIGHT * 4 + 1;
 
 const COLORS = {
     text: [15, 23, 42],
     muted: [100, 116, 139],
-    rule: [203, 213, 225],
-    band: [255, 247, 237],
-    accent: [234, 88, 12],
-    accentDark: [194, 65, 12],
+    rule: [226, 232, 240],
+    headFill: [241, 245, 249],
+    sectionFill: [248, 250, 252],
 };
+
+// Une couleur par onglet : Son bleu, Light jaune, Structure vert, Vidéo rose, Élec rouge…
+const CATEGORY_COLORS = {
+    light: { fill: [254, 240, 138], text: [113, 63, 18], accent: [202, 138, 4] },
+    son: { fill: [219, 234, 254], text: [30, 64, 175], accent: [37, 99, 235] },
+    structure: { fill: [220, 252, 231], text: [22, 101, 52], accent: [22, 163, 74] },
+    video: { fill: [252, 231, 243], text: [157, 23, 77], accent: [219, 39, 119] },
+    elec: { fill: [254, 226, 226], text: [153, 27, 27], accent: [220, 38, 38] },
+    conso: { fill: [243, 232, 255], text: [91, 33, 182], accent: [124, 58, 237] },
+    gelats: { fill: [255, 237, 213], text: [154, 52, 18], accent: [234, 88, 12] },
+    autres: { fill: [233, 240, 246], text: [51, 65, 85], accent: [100, 116, 139] },
+};
+function paletteFor(table) {
+    return CATEGORY_COLORS[table.value] ?? CATEGORY_COLORS.autres;
+}
 
 function setColor(doc, method, rgb) {
     doc[method](rgb[0], rgb[1], rgb[2]);
@@ -37,142 +54,159 @@ function categoryTitle(table) {
     return table.pdfOnly ? table.label.toUpperCase() : `CÂBLES ${table.label.toUpperCase()}`;
 }
 
-function drawHeader(doc, header, table) {
-    let y = PAGE.margin + 3;
+function drawPageHeader(doc, header) {
+    const rightX = PAGE.width - PAGE.margin;
 
-    // Nom de l'affaire en premier, au-dessus de la catégorie.
+    // Nom de l'affaire et date / lieu sur la première ligne.
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14);
+    doc.setFontSize(13);
     setColor(doc, 'setTextColor', COLORS.text);
-    doc.text(fit(doc, header.name || 'Liste de préparation', CONTENT_WIDTH * 0.6), PAGE.margin, y);
+    doc.text(fit(doc, header.name || 'Liste de préparation', CONTENT_WIDTH - 68), PAGE.margin, PAGE.margin + 4.5);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     setColor(doc, 'setTextColor', COLORS.muted);
-    doc.text(pdfSafe(`Préparé par : ${header.prepared_by || '________________'}    Vérifié par : ________________`), PAGE.width - PAGE.margin, y, { align: 'right' });
+    doc.text(fit(doc, [header.dates, header.venue].filter(Boolean).join(' · '), 64), rightX, PAGE.margin + 4.3, { align: 'right' });
 
-    y += 7;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(16);
-    setColor(doc, 'setTextColor', COLORS.accent);
-    doc.text(pdfSafe(categoryTitle(table)), PAGE.margin, y);
+    // Préparé par / vérifié par sur la deuxième ligne.
+    doc.setFontSize(7.5);
+    doc.text(fit(doc, `Préparé par : ${header.prepared_by || '________________'}`, CONTENT_WIDTH - 68), PAGE.margin, PAGE.margin + 9);
+    doc.text('Vérifié par : ____________', rightX, PAGE.margin + 9, { align: 'right' });
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    setColor(doc, 'setTextColor', COLORS.muted);
-    doc.text(pdfSafe([header.dates, header.venue].filter(Boolean).join(' · ')), PAGE.width - PAGE.margin, y, { align: 'right' });
-
-    y += 3;
-    setColor(doc, 'setDrawColor', COLORS.accent);
-    doc.setLineWidth(0.5);
-    doc.line(PAGE.margin, y, PAGE.width - PAGE.margin, y);
-
-    return y + 3;
+    return PAGE.margin + 12;
 }
 
-function drawColumnTitles(doc, y, lengths, cellWidth) {
-    setColor(doc, 'setFillColor', [241, 245, 249]);
+function drawCategoryBand(doc, y, table) {
+    const palette = paletteFor(table);
+    setColor(doc, 'setFillColor', palette.fill);
+    doc.rect(PAGE.margin, y, CONTENT_WIDTH, CATEGORY_BAND_HEIGHT, 'F');
+    setColor(doc, 'setFillColor', palette.accent);
+    doc.rect(PAGE.margin, y, 1.8, CATEGORY_BAND_HEIGHT, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12.5);
+    setColor(doc, 'setTextColor', palette.text);
+    doc.text(fit(doc, categoryTitle(table), CONTENT_WIDTH - 7), PAGE.margin + 4.5, y + 6);
+
+    return y + CATEGORY_BAND_HEIGHT + 4;
+}
+
+function drawColumnTitles(doc, y, table) {
+    const palette = paletteFor(table);
+    setColor(doc, 'setFillColor', COLORS.headFill);
     doc.rect(PAGE.margin, y, CONTENT_WIDTH, ROW_HEIGHT, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.2);
     setColor(doc, 'setTextColor', COLORS.muted);
-    doc.text('Câble', PAGE.margin + 1.5, y + ROW_HEIGHT * 0.7);
-    lengths.forEach((length, index) => {
-        doc.text(`${formatLength(length)} m`, PAGE.margin + LABEL_WIDTH + cellWidth * (index + 0.5), y + ROW_HEIGHT * 0.7, { align: 'center' });
-    });
-    doc.text('Total', PAGE.width - PAGE.margin - 1.5, y + ROW_HEIGHT * 0.7, { align: 'right' });
+    doc.text('MATÉRIEL', PAGE.margin + 3, y + ROW_HEIGHT * 0.7);
+    doc.text('QTÉ', PAGE.width - PAGE.margin - 2, y + ROW_HEIGHT * 0.7, { align: 'right' });
+    setColor(doc, 'setDrawColor', palette.accent);
+    doc.setLineWidth(0.35);
+    doc.line(PAGE.margin, y + ROW_HEIGHT, PAGE.width - PAGE.margin, y + ROW_HEIGHT);
+    return y + ROW_HEIGHT + 0.6;
+}
+
+function drawSectionBand(doc, y, name, palette) {
+    setColor(doc, 'setFillColor', COLORS.sectionFill);
+    doc.rect(PAGE.margin, y, CONTENT_WIDTH, ROW_HEIGHT, 'F');
+    setColor(doc, 'setFillColor', palette.accent);
+    doc.rect(PAGE.margin, y, 1.2, ROW_HEIGHT, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    setColor(doc, 'setTextColor', palette.text);
+    doc.text(fit(doc, name.toUpperCase(), CONTENT_WIDTH - 6), PAGE.margin + 3, y + ROW_HEIGHT * 0.7);
+    drawRule(doc, y + ROW_HEIGHT);
     return y + ROW_HEIGHT;
 }
 
-function drawCable(doc, y, row, lengths, cellWidth, quantities) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
+function drawTypeHeader(doc, y, label) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
     setColor(doc, 'setTextColor', COLORS.text);
-    doc.text(fit(doc, row.label, LABEL_WIDTH - 3), PAGE.margin + 1.5, y + ROW_HEIGHT * 0.7);
+    doc.text(fit(doc, label, CONTENT_WIDTH - 6), PAGE.margin + 3, y + ROW_HEIGHT * 0.7);
+    drawRule(doc, y + ROW_HEIGHT);
+    return y + ROW_HEIGHT;
+}
 
-    let total = 0;
-    lengths.forEach((length, index) => {
-        const item = row.cells.get(length);
-        const quantity = item ? quantities.get(item.id) ?? 0 : 0;
-        total += quantity;
-        if (!quantity) {
-            return;
-        }
-        const x = PAGE.margin + LABEL_WIDTH + cellWidth * index;
-        doc.setFont('helvetica', 'bold');
-        setColor(doc, 'setTextColor', COLORS.text);
-        doc.text(String(quantity), x + cellWidth / 2, y + ROW_HEIGHT * 0.7, { align: 'center' });
-    });
-
+function drawLengthRow(doc, y, length, quantity) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    setColor(doc, 'setTextColor', COLORS.muted);
+    doc.text(`${formatLength(length)} m`, PAGE.margin + 8, y + ROW_HEIGHT * 0.7);
     doc.setFont('helvetica', 'bold');
     setColor(doc, 'setTextColor', COLORS.text);
-    doc.text(String(total), PAGE.width - PAGE.margin - 1.5, y + ROW_HEIGHT * 0.7, { align: 'right' });
+    doc.text(String(quantity), PAGE.width - PAGE.margin - 2, y + ROW_HEIGHT * 0.7, { align: 'right' });
+    drawRule(doc, y + ROW_HEIGHT);
+    return y + ROW_HEIGHT;
+}
 
+function drawEntryRow(doc, y, entry) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    setColor(doc, 'setTextColor', COLORS.text);
+    doc.text(fit(doc, entry.label, CONTENT_WIDTH - QTY_WIDTH - 6), PAGE.margin + 3, y + ROW_HEIGHT * 0.7);
+    doc.setFont('helvetica', 'bold');
+    doc.text(String(entry.quantity), PAGE.width - PAGE.margin - 2, y + ROW_HEIGHT * 0.7, { align: 'right' });
+    drawRule(doc, y + ROW_HEIGHT);
+    return y + ROW_HEIGHT;
+}
+
+function drawRule(doc, y) {
     setColor(doc, 'setDrawColor', COLORS.rule);
     doc.setLineWidth(0.15);
-    doc.line(PAGE.margin, y + ROW_HEIGHT, PAGE.width - PAGE.margin, y + ROW_HEIGHT);
-    lengths.forEach((_, index) => {
-        const x = PAGE.margin + LABEL_WIDTH + cellWidth * index;
-        doc.line(x, y, x, y + ROW_HEIGHT);
-    });
-}
-
-function drawSection(doc, y, name) {
-    setColor(doc, 'setFillColor', COLORS.band);
-    doc.rect(PAGE.margin, y, CONTENT_WIDTH, ROW_HEIGHT, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
-    setColor(doc, 'setTextColor', COLORS.accentDark);
-    doc.text(pdfSafe(name.toUpperCase()), PAGE.margin + 1.5, y + ROW_HEIGHT * 0.7);
-    return y + ROW_HEIGHT;
+    doc.line(PAGE.margin, y, PAGE.width - PAGE.margin, y);
 }
 
 // Colonnes du tableau des gélatines : code, désignation, format, commentaire, quantité.
 const GEL_COLUMNS = [
-    { key: 'code', label: 'Code', width: 24 },
-    { key: 'name', label: 'Désignation', width: 100 },
-    { key: 'format', label: 'Format', width: 56 },
-    { key: 'comment', label: 'Commentaire', width: 78 },
-    { key: 'quantity', label: 'Qté', width: 19, align: 'right' },
+    { key: 'code', label: 'Code', width: 18, bold: true, size: 8 },
+    { key: 'name', label: 'Désignation', width: 64, size: 8 },
+    { key: 'format', label: 'Format', width: 58, size: 7.5 },
+    { key: 'comment', label: 'Commentaire', width: 34, size: 7, muted: true },
+    { key: 'quantity', label: 'Qté', width: 12, align: 'right', bold: true, size: 8 },
 ];
 
-function drawGelColumnTitles(doc, y) {
-    setColor(doc, 'setFillColor', [241, 245, 249]);
+function drawGelColumnTitles(doc, y, table) {
+    const palette = paletteFor(table);
+    setColor(doc, 'setFillColor', COLORS.headFill);
     doc.rect(PAGE.margin, y, CONTENT_WIDTH, ROW_HEIGHT, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.2);
     setColor(doc, 'setTextColor', COLORS.muted);
     let x = PAGE.margin;
     GEL_COLUMNS.forEach((column) => {
-        const textX = column.align === 'right' ? x + column.width - 1.5 : x + 1.5;
+        const textX = column.align === 'right' ? x + column.width - 2 : x + 2;
         doc.text(column.label, textX, y + ROW_HEIGHT * 0.7, column.align === 'right' ? { align: 'right' } : {});
         x += column.width;
     });
-    return y + ROW_HEIGHT;
+    setColor(doc, 'setDrawColor', palette.accent);
+    doc.setLineWidth(0.35);
+    doc.line(PAGE.margin, y + ROW_HEIGHT, PAGE.width - PAGE.margin, y + ROW_HEIGHT);
+    return y + ROW_HEIGHT + 0.6;
 }
 
 function drawGelRow(doc, y, gel) {
     const values = {
         code: gel.code ?? '',
         name: gel.name,
-        format: [gel.formatLabel, gel.formatNote ? `(${gel.formatNote})` : null].filter(Boolean).join(' '),
+        format: [
+            gel.formatLabel,
+            gel.formatSize ? `(${gel.formatSize})` : null,
+            gel.formatNote ? `(${gel.formatNote})` : null,
+        ].filter(Boolean).join(' '),
         comment: gel.comment ?? '',
         quantity: String(gel.quantity),
     };
     let x = PAGE.margin;
     GEL_COLUMNS.forEach((column) => {
-        const bold = column.key === 'code' || column.key === 'quantity';
-        doc.setFont('helvetica', bold ? 'bold' : 'normal');
-        doc.setFontSize(column.key === 'comment' ? 7 : 8);
-        setColor(doc, 'setTextColor', column.key === 'comment' ? COLORS.muted : COLORS.text);
-        const width = column.width - 3;
-        const textX = column.align === 'right' ? x + column.width - 1.5 : x + 1.5;
-        doc.text(fit(doc, values[column.key], width), textX, y + ROW_HEIGHT * 0.7, column.align === 'right' ? { align: 'right' } : {});
+        doc.setFont('helvetica', column.bold ? 'bold' : 'normal');
+        doc.setFontSize(column.size);
+        setColor(doc, 'setTextColor', column.muted ? COLORS.muted : COLORS.text);
+        const textX = column.align === 'right' ? x + column.width - 2 : x + 2;
+        doc.text(fit(doc, values[column.key], column.width - 4), textX, y + ROW_HEIGHT * 0.7, column.align === 'right' ? { align: 'right' } : {});
         x += column.width;
     });
-    setColor(doc, 'setDrawColor', COLORS.rule);
-    doc.setLineWidth(0.15);
-    doc.line(PAGE.margin, y + ROW_HEIGHT, PAGE.width - PAGE.margin, y + ROW_HEIGHT);
+    drawRule(doc, y + ROW_HEIGHT);
     return y + ROW_HEIGHT;
 }
 
@@ -182,9 +216,11 @@ function drawGelRow(doc, y, gel) {
  * @param {{header: object, tables: object[], quantities: Map<number, number>, filename: string}} options
  */
 export function generateCablesPdf({ header, tables, quantities, filename }) {
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const bottom = PAGE.height - PAGE.margin - 6;
     const quantityOf = (id) => quantities.get(id) ?? 0;
+    const today = pdfSafe(`Magscene Tools · ${new Date().toLocaleDateString('fr-FR')}`);
+
     // Lignes vides masquées automatiquement dans le PDF : lignes sans quantité, sections et
     // accessoires sans quantité, et onglets entièrement vides.
     const visibleSections = (table) => table.sections
@@ -193,129 +229,138 @@ export function generateCablesPdf({ header, tables, quantities, filename }) {
     const visibleAccessories = (table) => table.accessories.filter((item) => quantityOf(item.id) > 0);
     const visibleFreeLines = (table) => (table.freeLines ?? []).filter((line) => line.quantity > 0 && line.name?.trim());
     const visibleGels = (table) => (table.gels ?? []).filter((gel) => gel.quantity > 0);
-    // Colonnes du tableau : seulement les longueurs qui ont une quantité dans les lignes affichées.
-    const usedLengths = (table, sections) => {
-        const used = new Set();
-        sections.forEach((section) => section.rows.forEach((row) => {
-            table.lengths.forEach((length) => {
-                const item = row.cells.get(length);
-                if (item && quantityOf(item.id) > 0) {
-                    used.add(length);
-                }
-            });
-        }));
-        return table.lengths.filter((length) => used.has(length));
+    const pages = [];
+    let pageStarted = false;
+    let y = 0;
+    const startPage = () => {
+        if (pageStarted) {
+            doc.addPage();
+        }
+        pageStarted = true;
+        pages.push(0);
+        return drawPageHeader(doc, header);
     };
-    let pageCount = 0;
+    const addQuantity = (quantity) => {
+        pages[pages.length - 1] += Number(quantity) || 0;
+    };
 
     tables.forEach((table) => {
         const sections = visibleSections(table);
         const accessories = visibleAccessories(table);
         const freeLines = visibleFreeLines(table);
         const gels = visibleGels(table);
-        if (!sections.length && !accessories.length && !freeLines.length && !gels.length) {
-            return;
-        }
-        if (pageCount > 0) {
-            doc.addPage();
-        }
-        pageCount++;
-        const lengths = usedLengths(table, sections);
-        const cellWidth = lengths.length ? (CONTENT_WIDTH - LABEL_WIDTH - TOTAL_WIDTH) / lengths.length : 0;
-        let y = drawHeader(doc, header, table);
-
-        if (lengths.length && sections.length) {
-            y = drawColumnTitles(doc, y, lengths, cellWidth);
-            sections.forEach((section) => {
-                if (y + ROW_HEIGHT * 2 > bottom) {
-                    doc.addPage();
-                    y = drawColumnTitles(doc, drawHeader(doc, header, table), lengths, cellWidth);
-                }
-                y = drawSection(doc, y, section.name);
-                section.rows.forEach((row) => {
-                    if (y + ROW_HEIGHT > bottom) {
-                        doc.addPage();
-                        y = drawColumnTitles(doc, drawHeader(doc, header, table), lengths, cellWidth);
-                    }
-                    drawCable(doc, y, row, lengths, cellWidth, quantities);
-                    y += ROW_HEIGHT;
-                });
-            });
-        }
-
-        // Gélatines : tableau groupé par fabricant et gamme.
-        if (gels.length) {
-            y = drawGelColumnTitles(doc, y);
-            let currentGroup = null;
-            gels.forEach((gel) => {
-                const group = [gel.manufacturer, gel.range].filter(Boolean).join(' · ');
-                if (group !== currentGroup) {
-                    currentGroup = group;
-                    if (y + ROW_HEIGHT * 2 > bottom) {
-                        doc.addPage();
-                        y = drawGelColumnTitles(doc, drawHeader(doc, header, table));
-                    }
-                    y = drawSection(doc, y, group);
-                }
-                if (y + ROW_HEIGHT > bottom) {
-                    doc.addPage();
-                    y = drawGelColumnTitles(doc, drawHeader(doc, header, table));
-                }
-                y = drawGelRow(doc, y, gel);
-            });
-        }
-
-        // Accessoires (sans longueur) et articles libres : trois colonnes « désignation …… quantité ».
         const entries = [
             ...accessories.map((item) => ({ label: item.cable.row || item.name, quantity: quantityOf(item.id) })),
             ...freeLines.map((line) => ({ label: line.name.trim(), quantity: line.quantity })),
         ];
-        if (entries.length) {
-            const sectionName = table.pdfOnly ? 'Articles' : 'Accessoires';
-            const columnWidth = CONTENT_WIDTH / 3;
-            let index = 0;
-            while (index < entries.length) {
-                if (y + ROW_HEIGHT * 2 > bottom) {
-                    doc.addPage();
-                    y = drawHeader(doc, header, table);
-                } else if (index === 0) {
-                    y += 3;
-                }
-                y = drawSection(doc, y, sectionName);
-                const rowsAvailable = Math.max(1, Math.floor((bottom - y) / ROW_HEIGHT));
-                const perColumn = Math.min(Math.ceil((entries.length - index) / 3), rowsAvailable);
-                const pageEntries = entries.slice(index, index + perColumn * 3);
-                pageEntries.forEach((entry, position) => {
-                    const column = Math.floor(position / perColumn);
-                    const rowY = y + (position % perColumn) * ROW_HEIGHT;
-                    const x = PAGE.margin + column * columnWidth;
-                    doc.setFont('helvetica', 'normal');
-                    doc.setFontSize(7.5);
-                    setColor(doc, 'setTextColor', COLORS.text);
-                    doc.text(fit(doc, entry.label, columnWidth - 14), x + 1.5, rowY + ROW_HEIGHT * 0.7);
-                    doc.setFont('helvetica', 'bold');
-                    setColor(doc, 'setTextColor', COLORS.text);
-                    doc.text(String(entry.quantity), x + columnWidth - 3, rowY + ROW_HEIGHT * 0.7, { align: 'right' });
-                });
-                y += perColumn * ROW_HEIGHT;
-                index += pageEntries.length;
-                if (index < entries.length) {
-                    doc.addPage();
-                    y = drawHeader(doc, header, table);
-                }
-            }
+        const hasCables = sections.length > 0 || entries.length > 0;
+        const hasGels = gels.length > 0;
+        if (!hasCables && !hasGels) {
+            return;
         }
 
+        const palette = paletteFor(table);
+        const materialTitles = (top) => drawColumnTitles(doc, top, table);
+        const gelTitles = (top) => drawGelColumnTitles(doc, top, table);
+        let titlesForNextPage = hasCables ? materialTitles : gelTitles;
+
+        if (!pageStarted || y + CATEGORY_GAP + CATEGORY_MIN_SPACE > bottom) {
+            y = startPage();
+        } else {
+            y += CATEGORY_GAP;
+        }
+        y = titlesForNextPage(drawCategoryBand(doc, y, table));
+        const nextPage = () => titlesForNextPage(drawCategoryBand(doc, startPage(), table));
+
+        // Câbles : section, puis type de câble, puis une ligne par longueur demandée.
+        sections.forEach((section) => {
+            const rows = section.rows
+                .map((row) => ({
+                    label: row.label,
+                    entries: table.lengths
+                        .map((length) => {
+                            const item = row.cells.get(length);
+                            return { length, quantity: item ? quantityOf(item.id) : 0 };
+                        })
+                        .filter((entry) => entry.quantity > 0),
+                }))
+                .filter((row) => row.entries.length);
+            if (y + ROW_HEIGHT * 3 > bottom) {
+                y = nextPage();
+            }
+            y = drawSectionBand(doc, y, section.name, palette);
+            rows.forEach((row) => {
+                if (y + ROW_HEIGHT * 2 > bottom) {
+                    y = nextPage();
+                }
+                y = drawTypeHeader(doc, y, row.label);
+                row.entries.forEach((entry) => {
+                    if (y + ROW_HEIGHT > bottom) {
+                        y = nextPage();
+                        y = drawTypeHeader(doc, y, `${row.label} (suite)`);
+                    }
+                    addQuantity(entry.quantity);
+                    y = drawLengthRow(doc, y, entry.length, entry.quantity);
+                });
+            });
+        });
+
+        // Accessoires (sans longueur) et articles libres : désignation puis quantité.
+        if (entries.length) {
+            const sectionName = table.pdfOnly ? 'Articles' : 'Accessoires';
+            if (y + ROW_HEIGHT * 2 > bottom) {
+                y = nextPage();
+            }
+            y = drawSectionBand(doc, y, sectionName, palette);
+            entries.forEach((entry) => {
+                if (y + ROW_HEIGHT > bottom) {
+                    y = nextPage();
+                }
+                addQuantity(entry.quantity);
+                y = drawEntryRow(doc, y, entry);
+            });
+        }
+
+        // Gélatines : tableau groupé par fabricant et gamme.
+        if (hasGels) {
+            if (hasCables) {
+                titlesForNextPage = gelTitles;
+                if (y + ROW_HEIGHT * 2 > bottom) {
+                    y = nextPage();
+                } else {
+                    y += 2;
+                    y = gelTitles(y);
+                }
+            }
+            let currentGroup = null;
+            gels.forEach((gel) => {
+                const group = [gel.manufacturer, gel.range].filter(Boolean).join(' · ') || 'Gélatines';
+                if (group !== currentGroup) {
+                    currentGroup = group;
+                    if (y + ROW_HEIGHT * 2 > bottom) {
+                        y = nextPage();
+                    }
+                    y = drawSectionBand(doc, y, group, palette);
+                } else if (y + ROW_HEIGHT > bottom) {
+                    y = nextPage();
+                    y = drawSectionBand(doc, y, group, palette);
+                }
+                addQuantity(gel.quantity);
+                y = drawGelRow(doc, y, gel);
+            });
+        }
+    });
+
+    // Pied de page sur chaque page : total des articles de la page, numéro de page et date.
+    const totalPages = pages.length;
+    pages.forEach((total, index) => {
+        doc.setPage(index + 1);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7.5);
         setColor(doc, 'setTextColor', COLORS.muted);
-        const footerLabel = table.value === 'gelats'
-            ? `${tableTotal(table, quantities)} gelats`
-            : table.pdfOnly
-                ? `${tableTotal(table, quantities)} articles`
-                : `${tableTotal(table, quantities)} câbles et accessoires`;
-        doc.text(footerLabel, PAGE.margin, PAGE.height - PAGE.margin);
-        doc.text(pdfSafe(`Magscene Tools · ${new Date().toLocaleDateString('fr-FR')}`), PAGE.width - PAGE.margin, PAGE.height - PAGE.margin, { align: 'right' });
+        doc.text(`${total} article${total > 1 ? 's' : ''}`, PAGE.margin, PAGE.height - PAGE.margin + 0.5);
+        doc.text(`Page ${index + 1} / ${totalPages}`, PAGE.width / 2, PAGE.height - PAGE.margin + 0.5, { align: 'center' });
+        doc.text(today, PAGE.width - PAGE.margin, PAGE.height - PAGE.margin + 0.5, { align: 'right' });
     });
 
     doc.save(`${filename}.pdf`);

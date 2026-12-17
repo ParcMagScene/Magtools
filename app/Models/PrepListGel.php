@@ -13,7 +13,7 @@ class PrepListGel extends Model
 {
     protected $fillable = [
         'prep_list_id', 'gel_filter_id', 'gel_format_id', 'manufacturer', 'range', 'code', 'name',
-        'hex', 'format_label', 'format_note', 'quantity', 'comment', 'position',
+        'hex', 'format_label', 'format_size', 'format_note', 'quantity', 'comment', 'position',
     ];
 
     protected function casts(): array
@@ -63,6 +63,7 @@ class PrepListGel extends Model
             'name' => $this->name,
             'hex' => $this->hex,
             'formatLabel' => $this->format?->label ?? $this->format_label,
+            'formatSize' => $this->format?->size ?? $this->format_size,
             'formatNote' => $this->format_note,
             'quantity' => $this->quantity,
             'comment' => $this->comment,

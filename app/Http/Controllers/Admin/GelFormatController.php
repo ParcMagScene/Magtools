@@ -25,6 +25,7 @@ class GelFormatController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate($this->rules());
+        $validated['sort_order'] = $validated['sort_order'] ?? 0;
         $validated['active'] = $request->boolean('active');
 
         GelFormat::create($validated);
@@ -35,6 +36,7 @@ class GelFormatController extends Controller
     public function update(Request $request, GelFormat $gelFormat): RedirectResponse
     {
         $validated = $request->validate($this->rules($gelFormat));
+        $validated['sort_order'] = $validated['sort_order'] ?? 0;
         $validated['active'] = $request->boolean('active');
 
         $gelFormat->update($validated);

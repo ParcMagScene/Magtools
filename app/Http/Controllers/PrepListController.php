@@ -206,7 +206,7 @@ class PrepListController extends Controller
                 $line->only(['prep_item_id', 'reference', 'name', 'family', 'line_type', 'quantity', 'comment']),
             ));
             $prepList->gels()->get()->each(fn ($gel) => $copy->gels()->create(
-                $gel->only(['gel_filter_id', 'gel_format_id', 'manufacturer', 'range', 'code', 'name', 'hex', 'format_label', 'format_note', 'quantity', 'comment', 'position']),
+                $gel->only(['gel_filter_id', 'gel_format_id', 'manufacturer', 'range', 'code', 'name', 'hex', 'format_label', 'format_size', 'format_note', 'quantity', 'comment', 'position']),
             ));
 
             return $copy;

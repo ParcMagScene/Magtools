@@ -279,7 +279,7 @@ function initPrepListEditor() {
 
         const gels = table.gels ?? [];
         const gelRows = gels.map((gel) => {
-            const formatOptionsForGel = gelFormats.map((format) => `<option value="${format.id}" ${format.id === gel.formatId ? 'selected' : ''}>${escapeHtml(format.label)}</option>`).join('');
+            const formatOptionsForGel = gelFormats.map((format) => `<option value="${format.id}" ${format.id === gel.formatId ? 'selected' : ''}>${escapeHtml(format.label)}${format.size ? ` (${escapeHtml(format.size)})` : ''}</option>`).join('');
             return `<div data-gel-row class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2">
                 ${gelSwatch(gel, 'h-6 w-6')}
                 <span class="min-w-[9rem] flex-1"><span class="block text-sm font-semibold text-slate-900 dark:text-white">${escapeHtml(gel.code)} · ${escapeHtml(gel.name)}</span><span class="block text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml([gel.manufacturer, gel.range].filter(Boolean).join(' · '))}</span></span>
@@ -315,15 +315,85 @@ function initPrepListEditor() {
         </div>`;
     }
 
+    /** Onglet « Résumé » : tous les articles saisis, regroupés par onglet. */
+    function renderSummary(tables) {
+        const sections = tables.map((table) => {
+            let rows = [];
+            if (table.value === 'gelats') {
+                rows = (table.gels ?? []).map((gel) => ({
+                    title: `${gel.code} · ${gel.name}`,
+                    detail: [gel.manufacturer, gel.range, gel.formatLabel, gel.formatSize].filter(Boolean).join(' · '),
+                    comment: gel.comment,
+                    quantity: gel.quantity,
+                }));
+            } else if (table.value === 'autres') {
+                rows = (table.freeLines ?? []).map((line) => ({
+                    title: line.name,
+                    detail: '',
+                    comment: line.comment,
+                    quantity: line.quantity,
+                }));
+            } else {
+                rows = [...state.lines.values()]
+                    .filter((line) => line.itemId && table.itemIds.has(line.itemId))
+                    .sort((a, b) => (a.reference ?? '').localeCompare(b.reference ?? '', 'fr', { numeric: true })
+                        || a.name.localeCompare(b.name, 'fr'))
+                    .map((line) => ({
+                        title: line.name,
+                        detail: line.reference,
+                        comment: line.comment,
+                        quantity: line.quantity,
+                    }));
+            }
+            return { label: table.label, rows, total: rows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0) };
+        }).filter((section) => section.rows.length);
+
+        const total = sections.reduce((sum, section) => sum + section.total, 0);
+        const rowCount = sections.reduce((sum, section) => sum + section.rows.length, 0);
+        const countLabel = (value, singular, plural) => `${value} ${value === 1 ? singular : plural}`;
+
+        return `<div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-3">
+                <div>
+                    <h3 class="font-semibold text-slate-900 dark:text-white">Résumé de la liste</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Tous les articles saisis, tous onglets confondus.</p>
+                </div>
+                <span class="rounded-full bg-orange-100 dark:bg-orange-500/15 px-3 py-1 text-sm font-semibold text-orange-700 dark:text-orange-300">${countLabel(total, 'article', 'articles')} · ${countLabel(rowCount, 'ligne', 'lignes')}</span>
+            </div>
+            ${sections.length ? sections.map((section) => `<div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden">
+                <div class="flex items-center justify-between gap-2 bg-orange-50 dark:bg-orange-500/10 px-4 py-2">
+                    <h4 class="text-xs font-bold uppercase tracking-wide text-orange-700 dark:text-orange-300">${escapeHtml(section.label)}</h4>
+                    <span class="text-sm font-bold tabular-nums text-slate-900 dark:text-white">${section.total}</span>
+                </div>
+                <ul class="divide-y divide-slate-100 dark:divide-slate-700/60">
+                    ${section.rows.map((row) => `<li class="flex items-start justify-between gap-3 px-4 py-2">
+                        <div class="min-w-0">
+                            <div class="text-sm font-medium text-slate-800 dark:text-slate-100">${escapeHtml(row.title)}</div>
+                            ${row.detail || row.comment ? `<div class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(row.detail)}${row.detail && row.comment ? ' — ' : ''}${row.comment ? escapeHtml(row.comment) : ''}</div>` : ''}
+                        </div>
+                        <span class="shrink-0 min-w-[2.5rem] text-right text-sm font-bold tabular-nums text-slate-900 dark:text-white">${row.quantity}</span>
+                    </li>`).join('')}
+                </ul>
+            </div>`).join('') : '<p class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">Aucune ligne pour l\'instant : ajoute des articles dans les onglets.</p>'}
+        </div>`;
+    }
+
     function renderCables() {
         const tables = currentTables();
         const quantities = quantitiesByItem([...state.lines.values()]);
-        const table = tables.find((candidate) => candidate.value === state.cableTab) ?? tables[0];
+        const totals = new Map(tables.map((candidate) => [candidate.value, tableTotal(candidate, quantities)]));
+        const isSummary = state.cableTab === 'resume';
+        const table = isSummary ? null : tables.find((candidate) => candidate.value === state.cableTab) ?? tables[0];
 
-        $('[data-role="cable-tabs"]').innerHTML = tables.map((candidate) => {
-            const total = tableTotal(candidate, quantities);
-            return `<button type="button" data-cable-tab="${candidate.value}" data-selected="${candidate === table}" class="rounded-lg px-3 py-2 text-sm font-semibold text-slate-500 dark:text-slate-400 data-[selected=true]:bg-white data-[selected=true]:text-slate-900 data-[selected=true]:shadow-sm dark:data-[selected=true]:bg-slate-700 dark:data-[selected=true]:text-white">${escapeHtml(candidate.label)}${total ? ` · <span class="text-orange-600 dark:text-orange-400" data-cable-tab-total="${candidate.value}">${total}</span>` : `<span data-cable-tab-total="${candidate.value}"></span>`}</button>`;
-        }).join('');
+        const tabButton = (value, label, selected, total = 0) => `<button type="button" data-cable-tab="${value}" data-selected="${selected}" class="rounded-lg px-3 py-2 text-sm font-semibold text-slate-500 dark:text-slate-400 data-[selected=true]:bg-white data-[selected=true]:text-slate-900 data-[selected=true]:shadow-sm dark:data-[selected=true]:bg-slate-700 dark:data-[selected=true]:text-white">${escapeHtml(label)}${total ? ` · <span class="text-orange-600 dark:text-orange-400" data-cable-tab-total="${value}">${total}</span>` : `<span data-cable-tab-total="${value}"></span>`}</button>`;
+
+        $('[data-role="cable-tabs"]').innerHTML = tabButton('resume', 'Résumé', isSummary, [...totals.values()].reduce((sum, total) => sum + total, 0))
+            + tables.map((candidate) => tabButton(candidate.value, candidate.label, candidate === table, totals.get(candidate.value))).join('');
+
+        if (isSummary) {
+            cableTablesContainer.innerHTML = renderSummary(tables);
+            return;
+        }
 
         if (table.value === 'autres') {
             cableTablesContainer.innerHTML = renderAutres(table);
